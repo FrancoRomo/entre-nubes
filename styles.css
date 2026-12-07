@@ -84,6 +84,13 @@ body {
 .form-grid .choice label input { width: 18px; height: 18px; }
 .form-grid .choice .choice-quantity { width: 62px; }
 .form-grid .choice .choice-quantity:disabled { visibility: hidden; }
+.booking-statuses { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.payment-status { background: #f0edf3; color: #5c4e68; }
+.payment-status[data-payment-status="Señado"] { background: #fff2df; color: #764605; }
+.payment-status[data-payment-status="Pagado"],
+.payment-status[data-payment-status="Completado"] { background: #e5f1e9; color: #315e42; }
+.payment-status[data-payment-status="En deuda"] { background: #fce7e5; color: #8b2c22; }
+.delete-booking { color: #96392f; }
 
 @media (max-width: 760px) {
   .topbar { height: auto; min-height: 74px; padding: 9px 0; gap: 8px; flex-wrap: wrap; }
@@ -113,6 +120,7 @@ body {
   .reservations-table td { padding: 0; border: 0; overflow-wrap: anywhere; }
   .reservations-table td:nth-child(3) { grid-area: 1 / 1; }
   .reservations-table td:nth-child(13) { grid-area: 1 / 2; justify-self: end; }
+  .booking-statuses { justify-content: flex-end; }
   .reservations-table td:nth-child(1) { grid-area: 2 / 1; max-width: none; }
   .reservations-table td:nth-child(2) { grid-area: 2 / 2; text-align: right; }
   .reservations-table td:nth-child(6) { grid-area: 3 / 2; text-align: right; }
