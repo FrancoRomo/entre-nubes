@@ -87,6 +87,8 @@ body {
 .payment-summary strong { margin-inline-start: 5px; }
 .payment-list { margin: 14px 0 20px; padding: 0; list-style: none; }
 .payment-list li { padding: 9px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.payment-entry { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.payment-entry .tiny-button { flex-shrink: 0; }
 .form-grid .choice { min-height: 44px; }
 .form-grid .choice label { display: flex; align-items: center; gap: 6px; }
 .form-grid .choice label input { width: 18px; height: 18px; }

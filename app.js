@@ -424,28 +424,58 @@ $("bookingForm").addEventListener("invalid", event => {
 
 const paymentDialog = $("paymentDialog");
 const paymentForm = $("paymentForm");
+const paymentColumns = "id,reserva_id,monto,fecha_pago,metodo,observaciones";
 let paymentAttempt;
+let editingPayment;
 
 function renderPaymentSummary(booking) {
  const rows = payments.filter(payment => payment.reserva_id === booking.id)
    .sort((a,b) => b.fecha_pago.localeCompare(a.fecha_pago) || b.id.localeCompare(a.id));
  booking.paid = rows.reduce((sum, payment) => sum + Number(payment.monto), 0);
  $("paymentClient").textContent = booking.client;
- $("paymentNotice").classList.toggle("hidden", booking.status !== "Consulta");
+ $("paymentNotice").classList.toggle("hidden", Boolean(editingPayment) || booking.status !== "Consulta");
  $("paymentReceived").textContent = money(booking.paid);
  $("paymentBalance").textContent = money(Math.max(0, booking.total - booking.paid));
  $("bookingForm").elements.paid.value = booking.paid;
- $("paymentList").innerHTML = rows.map(payment => `<li><strong>${money(payment.monto)}</strong> · ${dateLabel(payment.fecha_pago)} · ${esc(payment.metodo)}${payment.observaciones ? " · " + esc(payment.observaciones) : ""}</li>`).join("")
+ $("paymentList").innerHTML = rows.map(payment => `<li class="payment-entry">
+   <div><strong>${money(payment.monto)}</strong> · ${dateLabel(payment.fecha_pago)} · ${esc(payment.metodo)}${payment.observaciones ? " · " + esc(payment.observaciones) : ""}</div>
+   <button type="button" class="tiny-button" data-edit-payment="${esc(payment.id)}" aria-label="Editar cobro de ${money(payment.monto)} del ${dateLabel(payment.fecha_pago)}">Editar</button>
+ </li>`).join("")
    || "<li>Todavía no hay cobros registrados.</li>";
 }
+
+function setPaymentMode(payment = undefined) {
+ editingPayment = payment;
+ paymentAttempt = undefined;
+ paymentForm.reset();
+ paymentForm.elements.amount.value = payment?.monto ?? "";
+ paymentForm.elements.paymentDate.value = payment?.fecha_pago ?? iso(new Date());
+ $("savePayment").textContent = payment ? "Guardar cambios" : "Registrar cobro";
+ $("paymentMethodField").classList.toggle("hidden", Boolean(payment));
+ $("paymentMemoField").classList.toggle("hidden", Boolean(payment));
+ $("cancelPaymentEdit").classList.toggle("hidden", !payment);
+ const booking = bookings.find(item => item.id === editingId);
+ $("paymentNotice").classList.toggle("hidden", Boolean(payment) || booking?.status !== "Consulta");
+ configFeedback("paymentFeedback", "");
+}
+
+$("paymentList").onclick = event => {
+ const button = event.target.closest("[data-edit-payment]");
+ if (!button || $("savePayment").disabled) return;
+ const payment = payments.find(item => item.id === button.dataset.editPayment && item.reserva_id === editingId);
+ if (payment) {
+   setPaymentMode(payment);
+   paymentForm.elements.amount.focus();
+ }
+};
+$("cancelPaymentEdit").onclick = () => {
+ if (!$("savePayment").disabled) setPaymentMode();
+};
 
 $("openPayments").onclick = () => {
  const booking = bookings.find(item => item.id === editingId);
  if (!booking) return;
- paymentForm.reset();
- paymentForm.elements.paymentDate.value = iso(new Date());
- paymentAttempt = undefined;
- configFeedback("paymentFeedback", "");
+ setPaymentMode();
  renderPaymentSummary(booking);
  paymentDialog.showModal();
 };
@@ -456,36 +486,55 @@ paymentDialog.addEventListener("close", () => {
 
 paymentForm.onsubmit = async event => {
  event.preventDefault();
+ const previous = editingPayment;
  const bookingId = editingId;
- const startedAsConsultation = bookings.find(booking => booking.id === bookingId)?.status === "Consulta";
+ const startedAsConsultation = !previous && bookings.find(booking => booking.id === bookingId)?.status === "Consulta";
  const fields = new FormData(paymentForm);
- const values = {
-   reserva_id: bookingId,
+ const changes = {
    monto: Number(fields.get("amount")),
    fecha_pago: fields.get("paymentDate"),
-   metodo: fields.get("method"),
-   observaciones: fields.get("memo").trim() || null,
  };
- const signature = JSON.stringify(values);
- if (paymentAttempt?.signature !== signature) paymentAttempt = {id: crypto.randomUUID(), signature};
- const id = paymentAttempt.id;
  $("savePayment").disabled = true;
  try {
-   const registered = await mutate(async () => {
-     const result = await db.from("pagos").upsert({id, ...values}, {onConflict: "id", ignoreDuplicates: true})
-       .select("id,reserva_id,monto,fecha_pago,metodo,observaciones").maybeSingle();
-     const saved = check(result) ?? check(await db.from("pagos").select("id,reserva_id,monto,fecha_pago,metodo,observaciones").eq("id", id).single());
-     if (!payments.some(payment => payment.id === id)) payments.push(saved);
+   const committed = await mutate(async () => {
+     let saved;
+     if (previous) {
+       saved = check(await db.from("pagos").update(changes)
+         .eq("id", previous.id).eq("reserva_id", bookingId)
+         .eq("monto", previous.monto).eq("fecha_pago", previous.fecha_pago)
+         .select(paymentColumns).maybeSingle());
+       if (!saved) {
+         await refresh().catch(() => {});
+         const booking = bookings.find(item => item.id === bookingId);
+         if (paymentDialog.open && editingId === bookingId && booking) renderPaymentSummary(booking);
+         throw new Error("El cobro cambió mientras lo editabas. Volvé a abrirlo.");
+       }
+     } else {
+       const values = {
+         ...changes, reserva_id: bookingId, metodo: fields.get("method"),
+         observaciones: fields.get("memo").trim() || null,
+       };
+       const signature = JSON.stringify(values);
+       if (paymentAttempt?.signature !== signature) paymentAttempt = {id: crypto.randomUUID(), signature};
+       const id = paymentAttempt.id;
+       saved = check(await db.from("pagos").upsert({id, ...values}, {onConflict: "id", ignoreDuplicates: true})
+         .select(paymentColumns).maybeSingle())
+         ?? check(await db.from("pagos").select(paymentColumns).eq("id", id).single());
+     }
+     payments = payments.filter(payment => payment.id !== saved.id);
+     payments.push(saved);
    }, message => configFeedback("paymentFeedback", message, true));
-   if (!registered || editingId !== bookingId) return;
+   if (!committed || editingId !== bookingId) return;
    const booking = bookings.find(item => item.id === bookingId);
    const confirmed = startedAsConsultation && booking?.status === "Reserva";
    if (confirmed && $("bookingDialog").open) $("bookingForm").elements.status.value = "Reserva";
-   if (paymentDialog.open && booking) renderPaymentSummary(booking);
-   paymentForm.reset();
-   paymentForm.elements.paymentDate.value = iso(new Date());
-   paymentAttempt = undefined;
-   configFeedback("paymentFeedback", confirmed ? "Cobro registrado. Consulta confirmada como reserva." : "Cobro registrado.");
+   if (paymentDialog.open && booking) {
+     setPaymentMode();
+     renderPaymentSummary(booking);
+     const message = previous ? "Cobro actualizado."
+       : confirmed ? "Cobro registrado. Consulta confirmada como reserva." : "Cobro registrado.";
+     configFeedback("paymentFeedback", message);
+   }
  } finally {
    $("savePayment").disabled = false;
  }
