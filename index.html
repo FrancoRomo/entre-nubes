@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=13">
+  <link rel="stylesheet" href="./styles.css?v=14">
 </head>
 <body>
   <section id="loginPanel" class="panel" style="max-width:420px;margin:8vh auto;padding:24px"><h1>☁ Entre Nubes</h1><p>Ingresá con tu cuenta autorizada.</p><form id="loginForm" class="stack"><label>Correo<input name="email" type="email" required autocomplete="username"></label><label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Ingresar</button></form><p id="loginError" role="alert"></p></section><div class="app-shell hidden" id="appShell">
@@ -201,17 +201,18 @@
       <div class="form-grid">
         <label>Importe (ARS)<input name="amount" type="number" inputmode="decimal" min="0.01" max="9999999999.99" step="0.01" required></label>
         <label>Fecha del cobro<input name="paymentDate" type="date" required></label>
-        <label>Medio de pago<select name="method"><option>Transferencia</option><option>Efectivo</option><option>Otro</option></select></label>
-        <label>Observaciones<input name="memo"></label>
+        <label id="paymentMethodField">Medio de pago<select name="method"><option>Transferencia</option><option>Efectivo</option><option>Otro</option></select></label>
+        <label id="paymentMemoField">Observaciones<input name="memo"></label>
       </div>
       <p id="paymentFeedback" class="form-feedback" role="status"></p>
       <div class="modal-actions">
+        <button type="button" id="cancelPaymentEdit" class="secondary-button hidden">Cancelar edición</button>
         <button class="primary-button" id="savePayment" type="submit">Registrar cobro</button>
       </div>
     </form>
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=13"></script>
+  <script src="./app.js?v=14"></script>
 </body>
 </html>
