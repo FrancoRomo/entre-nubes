@@ -146,6 +146,9 @@ body {
 .booking-fields .choice { min-height: 38px; padding: 3px 7px; }
 .booking-fields .choice label { min-height: 32px; }
 .booking-fields .choice-quantity:disabled { display: none; }
+.booking-fields .choice { flex-wrap: wrap; }
+.choice-customization { display: flex; align-items: center; gap: 6px; flex-basis: 100%; }
+.booking-fields .choice-customization label { font-size: 11px; }
 .booking-details { border: 1px solid var(--line); border-radius: 9px; padding-inline: 8px; }
 .booking-details summary { padding-block: 8px; cursor: pointer; font-size: 13px; }
 .booking-details[open] { padding-bottom: 8px; }
