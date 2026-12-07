@@ -7,6 +7,7 @@ const marginKey = "minutos_entre_eventos";
 let marginMinutes = 60;
 let refreshTask;
 let calendarDate=new Date();calendarDate.setDate(1);
+let showAllBookings = false;
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
 function save(){}
 const $=id=>document.getElementById(id);
@@ -35,11 +36,15 @@ function switchSection(section){
 }
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>switchSection(t.dataset.section));
 $("newBookingBtn").onclick=()=>openBooking();
-$("prevMonth").onclick=()=>{calendarDate.setMonth(calendarDate.getMonth()-1);renderCalendar()};
-$("nextMonth").onclick=()=>{calendarDate.setMonth(calendarDate.getMonth()+1);renderCalendar()};
-$("todayMonth").onclick=()=>{calendarDate=new Date();calendarDate.setDate(1);renderCalendar()};
+$("prevMonth").onclick=()=>{calendarDate.setMonth(calendarDate.getMonth()-1);renderAgenda()};
+$("nextMonth").onclick=()=>{calendarDate.setMonth(calendarDate.getMonth()+1);renderAgenda()};
+$("todayMonth").onclick=()=>{calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);renderAgenda()};
 $("closeDialog").onclick=$("cancelDialog").onclick=()=> $("bookingDialog").close();
-function render(){save();renderCalendar();renderTable();renderServices();renderLocalities();renderStats()}
+function renderAgenda() {
+ renderCalendar();
+ renderTable();
+}
+function render(){save();renderAgenda();renderServices();renderLocalities();renderStats()}
 function chronological(a,b){return a.date.localeCompare(b.date)||(a.time||"99:99").localeCompare(b.time||"99:99")||a.id.localeCompare(b.id)}
 function renderCalendar(){
  const y=calendarDate.getFullYear(),m=calendarDate.getMonth(),first=new Date(y,m,1),offset=(first.getDay()+6)%7;
@@ -73,8 +78,13 @@ function paymentStatus(booking, today) {
 function renderTable(){
  const filter = $("statusFilter").value;
  const today = todayAtBusiness();
- const rows=bookings.filter(b => filter === "todos" || b.status === filter).sort(chronological);
- $("bookingCount").textContent=`${rows.length} registros`;
+ const month = iso(calendarDate).slice(0, 7);
+ const rows = bookings.filter(booking => (showAllBookings || booking.date.startsWith(month + "-"))
+   && (filter === "todos" || booking.status === filter)).sort(chronological);
+ $("bookingListTitle").textContent = showAllBookings ? "Todas las reservas" : "Reservas del mes";
+ const emptyMessage = "No hay registros" + (filter === "todos" ? "" : " con este estado")
+   + (showAllBookings ? "" : " en este mes") + ".";
+ $("bookingCount").textContent = rows.length === 1 ? "1 registro" : rows.length + " registros";
  $("bookingTableBody").innerHTML = rows.length ? rows.map(b => {
    const payment = paymentStatus(b, today);
    return `<tr data-booking="${esc(b.id)}">
@@ -91,7 +101,7 @@ function renderTable(){
        <button type="button" class="tiny-button delete-booking" data-delete="${esc(b.id)}">Borrar</button>
      </div></td>
    </tr>`;
- }).join("") : `<tr><td colspan="15" class="empty">Todavía no hay registros. Tocá “Nueva reserva” para cargar el primero.</td></tr>`;
+ }).join("") : `<tr><td colspan="15" class="empty">${emptyMessage}</td></tr>`;
  document.querySelectorAll("[data-booking]").forEach(x=>x.onclick=e=>{if(!e.target.closest("button"))openBooking(x.dataset.booking)});
  document.querySelectorAll("[data-edit]").forEach(x=>x.onclick=()=>openBooking(x.dataset.edit));
  document.querySelectorAll("[data-cancel]").forEach(button => button.onclick = () => {
@@ -106,6 +116,18 @@ function renderTable(){
  });
 }
 $("statusFilter").onchange = renderTable;
+function setBookingScope(all) {
+ showAllBookings = all;
+ $("bookingScope").querySelectorAll("[data-booking-scope]").forEach(option => {
+   option.setAttribute("aria-pressed", String((option.dataset.bookingScope === "all") === all));
+ });
+}
+$("bookingScope").onclick = event => {
+ const button = event.target.closest("[data-booking-scope]");
+ if (!button) return;
+ setBookingScope(button.dataset.bookingScope === "all");
+ renderTable();
+};
 function renderServices(){
  const list = $("serviceList");
  const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.service : null;
@@ -567,7 +589,7 @@ $("bookingForm").onsubmit=e=>{
  data.subtotal_cotizado = displayedQuote.subtotal;
  const lines = bookingLines(items, data.duracion);
  const id = editingId;
- mutate(async()=>{check(await db.rpc("guardar_reserva",{p_datos:data,p_servicios:lines,p_id:id}));$("bookingDialog").close();calendarDate=new Date(data.fecha+"T12:00:00");calendarDate.setDate(1);renderCalendar()}, message => {
+ mutate(async()=>{check(await db.rpc("guardar_reserva",{p_datos:data,p_servicios:lines,p_id:id}));$("bookingDialog").close();calendarDate=new Date(data.fecha+"T12:00:00");calendarDate.setDate(1);renderAgenda()}, message => {
    activeQuote = undefined;
    updateQuote();
    alert(message);
@@ -648,7 +670,7 @@ async function mutate(fn, onError = message => alert(message)) {
 }
 async function enter(session){authorized=false;if(!session)return;try{const profile=check(await db.from("usuarios").select("nombre,activo").eq("id",session.user.id).maybeSingle());if(!profile?.activo)throw Error("Cuenta no autorizada");authorized=true;await refresh();$("loginPanel").classList.add("hidden");$("appShell").classList.remove("hidden");}catch(e){authorized=false;$("loginError").textContent=e.message;await db.auth.signOut()}}
 $("loginForm").onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.target);const data=check(await db.auth.signInWithPassword({email:f.get("email"),password:f.get("password")}));e.target.reset();await enter(data.session)}catch(e){$("loginError").textContent=e.message}};
-$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];marginInput.value="";delete marginInput.dataset.dirty;serviceDialog.close();paymentDialog.close();$("bookingDialog").close();render();$("appShell").classList.add("hidden");$("loginPanel").classList.remove("hidden");await db.auth.signOut()};
+$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);marginInput.value="";delete marginInput.dataset.dirty;serviceDialog.close();paymentDialog.close();$("bookingDialog").close();render();$("appShell").classList.add("hidden");$("loginPanel").classList.remove("hidden");await db.auth.signOut()};
 function sync() {
  if (!writing) refresh().catch(() => { $("connectionStatus").textContent = "Sin sincronizar"; });
 }
