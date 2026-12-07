@@ -142,6 +142,12 @@ const serviceForm = $("serviceForm");
 const saveService = $("saveService");
 let editingService;
 
+function syncServiceCustomization() {
+ const fields = serviceForm.elements;
+ fields.customPrice.disabled = !fields.customizable.checked;
+}
+serviceForm.elements.customizable.onchange = syncServiceCustomization;
+
 function openService(service) {
  editingService = service;
  serviceForm.reset();
@@ -154,7 +160,10 @@ function openService(service) {
    fields.extra.value = service.extra;
    fields.stock.value = service.stock;
    fields.active.checked = service.active;
+   fields.customizable.checked = service.customizable;
+   fields.customPrice.value = service.customPrice;
  }
+ syncServiceCustomization();
  $("serviceTitle").textContent = service ? "Editar servicio" : "Agregar servicio";
  configFeedback("serviceFeedback", "");
  serviceDialog.showModal();
@@ -189,6 +198,8 @@ serviceForm.onsubmit = async event => {
    precio_hora_extra: fields.extra.valueAsNumber,
    cantidad_disponible: fields.stock.valueAsNumber,
    activo: fields.active.checked,
+   personalizable: fields.customizable.checked,
+   precio_personalizacion: fields.customizable.checked ? fields.customPrice.valueAsNumber : editingService?.customPrice ?? 0,
  };
  if (!values.nombre) {
    configFeedback("serviceFeedback", "Ingresá el nombre del servicio.", true);
@@ -200,6 +211,7 @@ serviceForm.onsubmit = async event => {
    nombre: current.name, precio_base: current.price, precio_combo: current.comboPrice,
    horas_incluidas: current.hours, precio_hora_extra: current.extra,
    cantidad_disponible: current.stock, activo: current.active,
+   personalizable: current.customizable, precio_personalizacion: current.customPrice,
  };
  const changes = before
    ? Object.fromEntries(Object.entries(values).filter(([field, value]) => value !== before[field]))
@@ -328,19 +340,47 @@ bookingLocality.onchange = () => {
  updateQuote();
 };
 function renderChoices(lines = []) {
- const selected = new Map(lines.map(line => [line.servicio_id, line.cantidad]));
+ const selected = new Map(lines.map(line => [line.servicio_id, line]));
  $("serviceChoices").innerHTML = services.filter(service => service.active || selected.has(service.id)).map(service => {
-   const quantity = selected.get(service.id);
+   const previous = selected.get(service.id);
+   const quantity = previous?.cantidad;
+   const customized = previous?.cantidad_personalizada ?? 0;
+   const fee = customized ? previous.precio_personalizacion : service.customPrice;
    return `<div class="choice">
      <label><input type="checkbox" name="items" value="${esc(service.id)}" ${quantity ? "checked" : ""}>${esc(service.name)} · ${money(service.price)}</label>
      <input aria-label="Unidades de ${esc(service.name)}" id="quantity-${esc(service.id)}" class="choice-quantity" type="number" inputmode="numeric" min="1" max="2147483647" step="1" required value="${quantity ?? 1}" ${quantity ? "" : "disabled"}>
+     ${service.customizable || customized ? `
+       <div class="choice-customization hidden" id="customization-${esc(service.id)}" data-limit="${service.customizable ? "" : customized}">
+         <label><input type="checkbox" id="customize-${esc(service.id)}" aria-label="Personalizar ${esc(service.name)}" ${customized ? "checked" : ""}>Personalizar · ${money(fee)} por unidad</label>
+         <input class="choice-quantity" type="number" inputmode="numeric" id="custom-quantity-${esc(service.id)}" aria-label="Unidades a personalizar de ${esc(service.name)}" min="1" step="1" value="${customized || 1}" required disabled>
+       </div>` : ""}
    </div>`;
  }).join("");
+ $("serviceChoices").querySelectorAll('[name="items"]').forEach(syncCustomizationChoice);
 }
 function quantityInput(id) { return $("quantity-" + id); }
+function customQuantityInput(id) { return $("custom-quantity-" + id); }
+function syncCustomizationChoice(checkbox) {
+ const id = checkbox.value;
+ const group = $("customization-" + id);
+ if (!group) return;
+ const toggle = $("customize-" + id);
+ const input = customQuantityInput(id);
+ const units = quantityInput(id).valueAsNumber || 1;
+ const limit = group.dataset.limit === "" ? units : Math.min(units, Number(group.dataset.limit));
+ const showQuantity = checkbox.checked && toggle.checked && limit > 1;
+ group.classList.toggle("hidden", !checkbox.checked);
+ toggle.disabled = !checkbox.checked;
+ input.max = limit;
+ if (input.valueAsNumber > limit) input.value = limit;
+ if (limit === 1) input.value = 1;
+ input.disabled = !showQuantity;
+ input.classList.toggle("hidden", !showQuantity);
+}
 $("serviceChoices").addEventListener("input", event => {
- const input = event.target;
- if (input.name === "items") quantityInput(input.value).disabled = !input.checked;
+ const checkbox = event.target.closest(".choice").querySelector('[name="items"]');
+ quantityInput(checkbox.value).disabled = !checkbox.checked;
+ syncCustomizationChoice(checkbox);
  updateQuote();
 });
 function chosen(){return [...document.querySelectorAll('[name="items"]:checked')].map(i=>i.value)}
@@ -440,7 +480,8 @@ function bookingLines(items, hours) {
    const price = previous && old.duration === hours
      ? Number(previous.precio_unitario)
      : service.price + Math.max(0, hours - service.hours) * service.extra;
-   return {servicio_id: id, cantidad: quantityInput(id).valueAsNumber, precio_unitario: price};
+   const customized = $("customize-" + id)?.checked ? customQuantityInput(id).valueAsNumber : 0;
+   return {servicio_id: id, cantidad: quantityInput(id).valueAsNumber, precio_unitario: price, cantidad_personalizada: customized};
  });
 }
 
@@ -454,6 +495,8 @@ function renderQuote(fields, quote) {
  $("quotePaidRow").classList.toggle("hidden", paid <= 0);
  $("quoteCombo").textContent = "−" + money(savings);
  $("quoteComboRow").classList.toggle("hidden", savings <= 0);
+ $("quoteCustomization").textContent = money(quote.personalizacion);
+ $("quoteCustomizationRow").classList.toggle("hidden", !Object.keys(quote.servicios_personalizados ?? {}).length);
 }
 
 function updateQuote() {
@@ -469,7 +512,7 @@ function updateQuote() {
  $("retryQuote").classList.add("hidden");
  availability.textContent = "Seleccioná fecha, horario y servicios.";
  saveButton.disabled = false;
- if (!items.length || !fields.duration.validity.valid || items.some(id => !quantityInput(id).validity.valid)) {
+ if (!items.length || !fields.duration.validity.valid || items.some(id => !quantityInput(id).validity.valid || customQuantityInput(id)?.validity.valid === false)) {
    renderQuote(fields, {subtotal: 0, descuento_combo: 0});
    if (items.length) availability.textContent = "Revisá las horas y las cantidades.";
    return;
@@ -482,6 +525,7 @@ function updateQuote() {
    activeQuote = {key, result: db.rpc("cotizar_combos", params).then(check)};
  }
  $("quoteComboRow").classList.add("hidden");
+ $("quoteCustomizationRow").classList.add("hidden");
  $("quoteTotal").textContent = "Calculando…";
  $("quoteBalance").textContent = "—";
  saveButton.disabled = true;
@@ -560,6 +604,7 @@ function refresh() {
    services = serviceRows.map(s => ({
      id: s.id, name: s.nombre, price: +s.precio_base, hours: +s.horas_incluidas,
      extra: +s.precio_hora_extra, comboPrice: s.precio_combo == null ? null : Number(s.precio_combo), active: s.activo, stock: s.cantidad_disponible,
+     customizable: s.personalizable, customPrice: Number(s.precio_personalizacion ?? 0),
    }));
    payments = paymentRows;
    localities = localityRows;
