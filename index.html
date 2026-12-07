@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=10">
+  <link rel="stylesheet" href="./styles.css?v=11">
 </head>
 <body>
   <section id="loginPanel" class="panel" style="max-width:420px;margin:8vh auto;padding:24px"><h1>☁ Entre Nubes</h1><p>Ingresá con tu cuenta autorizada.</p><form id="loginForm" class="stack"><label>Correo<input name="email" type="email" required autocomplete="username"></label><label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Ingresar</button></form><p id="loginError" role="alert"></p></section><div class="app-shell hidden" id="appShell">
@@ -189,6 +189,7 @@
         <button type="button" class="icon-button" id="closePayments" aria-label="Volver a la reserva">×</button>
       </div>
       <div class="payment-summary"><span>Cobrado <strong id="paymentReceived"></strong></span><span>Saldo <strong id="paymentBalance"></strong></span></div>
+      <p id="paymentNotice" class="form-feedback hidden">Registrar un cobro confirma la consulta si hay disponibilidad.</p>
       <ul id="paymentList" class="payment-list"></ul>
       <div class="form-grid">
         <label>Importe (ARS)<input name="amount" type="number" inputmode="decimal" min="0.01" max="9999999999.99" step="0.01" required></label>
@@ -204,6 +205,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=10"></script>
+  <script src="./app.js?v=11"></script>
 </body>
 </html>
