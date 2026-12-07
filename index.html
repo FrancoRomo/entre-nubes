@@ -2,13 +2,14 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#f8edf4">
   <meta name="description" content="Gestión de alquileres Entre Nubes">
   <title>Entre Nubes</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="./styles.css?v=4">
+  <link rel="apple-touch-icon" href="./icon-180.png">
+  <link rel="stylesheet" href="./styles.css?v=6">
 </head>
 <body>
   <section id="loginPanel" class="panel" style="max-width:420px;margin:8vh auto;padding:24px"><h1>☁ Entre Nubes</h1><p>Ingresá con tu cuenta autorizada.</p><form id="loginForm" class="stack"><label>Correo<input name="email" type="email" required autocomplete="username"></label><label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Ingresar</button></form><p id="loginError" role="alert"></p></section><div class="app-shell hidden" id="appShell">
@@ -65,21 +66,33 @@
       </section>
 
       <section id="configuracionSection" class="section-view hidden">
-        <div class="section-intro"><h2>Servicios y precios</h2><p>Administrá lo que ofrecés y los valores que usa el cotizador.</p></div>
+        <div class="section-intro"><h2>Servicios y disponibilidad</h2><p>Administrá los servicios, el stock y el margen entre eventos.</p></div>
+        <p id="configFeedback" class="form-feedback" role="status"></p>
         <div class="config-layout">
           <div class="panel">
-            <div class="panel-heading"><div><h2>Catálogo de servicios</h2><p>Podés activar, desactivar o modificar precios.</p></div></div>
+            <div class="panel-heading"><div><h2>Catálogo de servicios</h2></div></div>
             <div id="serviceList"></div>
           </div>
-          <div class="panel add-service-panel">
-            <h2>Agregar servicio</h2>
-            <form id="serviceForm" class="stack">
-              <label>Nombre del servicio<input name="name" required placeholder="Ej. Plaza blanda"></label>
-              <label>Precio base (ARS)<input name="price" type="number" min="0" step="1000" required placeholder="50000"></label>
-              <label>Duración incluida (horas)<input name="hours" type="number" min="1" value="3" required></label>
-              <label>Adicional por hora (ARS)<input name="extra" type="number" min="0" step="1000" value="10000" required></label>
-              <button class="primary-button" type="submit">＋ Agregar servicio</button>
-            </form>
+          <div class="config-sidebar">
+            <div class="panel">
+              <h2>Margen entre eventos</h2>
+              <form id="marginForm" class="stack">
+                <label>Minutos de separación<input name="minutes" type="number" inputmode="numeric" min="0" max="2147483647" step="1" required></label>
+                <button class="primary-button" type="submit">Guardar margen</button>
+                <p id="marginFeedback" class="form-feedback" role="status"></p>
+              </form>
+            </div>
+            <div class="panel">
+              <h2>Agregar servicio</h2>
+              <form id="serviceForm" class="stack">
+                <label>Nombre del servicio<input name="name" required placeholder="Ej. Plaza blanda"></label>
+                <label>Precio base (ARS)<input name="price" type="number" inputmode="decimal" min="0" step="0.01" required></label>
+                <label>Duración incluida (horas)<input name="hours" type="number" inputmode="decimal" min="0.01" step="0.01" value="3" required></label>
+                <label>Adicional por hora (ARS)<input name="extra" type="number" inputmode="decimal" min="0" step="0.01" value="10000" required></label>
+                <label>Unidades en stock<input name="stock" type="number" inputmode="numeric" min="0" max="2147483647" step="1" value="1" required></label>
+                <button class="primary-button" type="submit">＋ Agregar servicio</button>
+              </form>
+            </div>
           </div>
         </div>
         <div class="note">Los precios iniciales son de ejemplo y se pueden editar. Antes de usar la app con clientes, cargá y verificá tus tarifas reales.</div>
@@ -97,13 +110,13 @@
     <footer>Entre Nubes <span>·</span> Tu negocio, más organizado</footer>
   </div>
 
-  <dialog id="bookingDialog" class="modal">
+  <dialog id="bookingDialog" class="modal" aria-labelledby="bookingModalTitle">
     <form id="bookingForm" method="dialog">
       <div class="modal-heading"><div><p class="eyebrow">NUEVO REGISTRO</p><h2 id="bookingModalTitle">Nueva reserva</h2></div><button type="button" class="icon-button" id="closeDialog" aria-label="Cerrar">×</button></div>
       <input type="hidden" name="id">
       <div class="form-grid">
         <label>Cliente<input name="client" required placeholder="Nombre y apellido"></label>
-        <label>Teléfono<input name="phone" placeholder="351…"></label>
+        <label>Teléfono<input name="phone" type="tel" placeholder="351…"></label>
         <label>Cumpleañero/a<input name="birthdayName" placeholder="Nombre"></label>
         <label>Edad<input name="age" type="number" min="0" max="99" placeholder="Ej. 5"></label>
         <label>Fecha del evento<input name="date" type="date" required></label>
@@ -114,15 +127,40 @@
         <label>Dirección / salón<input name="venue" placeholder="Dirección del evento"></label>
         <fieldset class="full"><legend>¿Qué quiere alquilar?</legend><div id="serviceChoices" class="service-choices"></div></fieldset>
         <label>Traslado (ARS)<input name="transport" type="number" min="0" value="0"></label><label>Descuento (ARS)<input name="discount" type="number" min="0" value="0"></label>
-        <label>Pagos recibidos (solo lectura)<input name="paid" readonly type="number" min="0" value="0"></label>
+        <label>Pagos recibidos<input name="paid" readonly type="number" min="0" value="0"></label>
         <label class="full">Observaciones<textarea name="notes" rows="2" placeholder="Detalles adicionales del alquiler"></textarea></label>
       </div>
       <div class="quote-box"><div><span>Precio calculado</span><strong id="quoteTotal">$0</strong></div><div><span>Saldo pendiente</span><strong id="quoteBalance">$0</strong></div><p id="availabilityMessage">Seleccioná fecha y servicios para comprobar disponibilidad.</p></div>
-      <div class="modal-actions"><button type="button" class="secondary-button" id="cancelDialog">Cancelar</button><button class="primary-button" type="submit">Guardar registro</button></div>
+      <div class="modal-actions">
+        <button type="button" class="secondary-button hidden" id="openPayments">Ver y registrar cobros</button>
+        <button type="button" class="secondary-button" id="cancelDialog">Cancelar</button>
+        <button class="primary-button" type="submit">Guardar registro</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="paymentDialog" class="modal" aria-labelledby="paymentTitle">
+    <form id="paymentForm" method="dialog">
+      <div class="modal-heading">
+        <div><h2 id="paymentTitle">Cobros</h2><p id="paymentClient"></p></div>
+        <button type="button" class="icon-button" id="closePayments" aria-label="Volver a la reserva">×</button>
+      </div>
+      <div class="payment-summary"><span>Cobrado <strong id="paymentReceived"></strong></span><span>Saldo <strong id="paymentBalance"></strong></span></div>
+      <ul id="paymentList" class="payment-list"></ul>
+      <div class="form-grid">
+        <label>Importe (ARS)<input name="amount" type="number" inputmode="decimal" min="0.01" max="9999999999.99" step="0.01" required></label>
+        <label>Fecha del cobro<input name="paymentDate" type="date" required></label>
+        <label>Medio de pago<select name="method"><option>Transferencia</option><option>Efectivo</option><option>Otro</option></select></label>
+        <label>Observaciones<input name="memo"></label>
+      </div>
+      <p id="paymentFeedback" class="form-feedback" role="status"></p>
+      <div class="modal-actions">
+        <button class="primary-button" id="savePayment" type="submit">Registrar cobro</button>
+      </div>
     </form>
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=4"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>

@@ -2,11 +2,18 @@
 const supabaseConfig={url:"https://vzgj arrojogvdmcivxzx.supabase.co".replace(" ",""),key:"sb_publishable_LdlKF3QE3NHWjHvWECishA_ELYlFe99"};
 const db=window.supabase?.createClient(supabaseConfig.url,supabaseConfig.key);
 const hasCloud=!!db;
-let services=[],bookings=[],payments=[],editingId=null,authorized=false,refreshing=false;
+let services=[],bookings=[],payments=[],editingId=null,authorized=false;
+const marginKey = "minutos_entre_eventos";
+let marginMinutes = 60;
+let refreshTask;
 let calendarDate=new Date();calendarDate.setDate(1);
 function load(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
 function save(){}
-const $=id=>document.getElementById(id),money=n=>new Intl.NumberFormat("es-AR",{style:"currency",currency:"ARS",maximumFractionDigits:0}).format(Number(n)||0);
+const $=id=>document.getElementById(id);
+const currency = new Intl.NumberFormat("es-AR", {
+ style: "currency", currency: "ARS", minimumFractionDigits: 0, maximumFractionDigits: 2,
+});
+const money = value => currency.format(Number(value) || 0);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const dateLabel=s=>s?new Date(s+"T12:00:00").toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit",year:"numeric"}):"";
@@ -58,28 +65,193 @@ function renderTable(){
 }
 $("searchInput").oninput=renderTable;$("statusFilter").onchange=renderTable;
 function renderServices(){
- $("serviceList").innerHTML=services.map(s=>`<div class="service-row"><div><strong>${esc(s.name)}</strong><small>${s.hours} horas incluidas · ${money(s.extra)} por hora adicional</small></div><input class="price-edit" type="number" min="0" step="1000" value="${s.price}" data-price="${s.id}" aria-label="Precio de ${esc(s.name)}"><input class="service-toggle" type="checkbox" ${s.active?"checked":""} data-active="${s.id}" aria-label="Activar ${esc(s.name)}"></div>`).join("");
- document.querySelectorAll("[data-price]").forEach(i=>i.onchange=()=>{mutate(async()=>check(await db.from("servicios").update({precio_base:Number(i.value)}).eq("id",i.dataset.price)))});
- document.querySelectorAll("[data-active]").forEach(i=>i.onchange=()=>{mutate(async()=>check(await db.from("servicios").update({activo:i.checked}).eq("id",i.dataset.active)))});
+ const list = $("serviceList");
+ if (authorized && list.contains(document.activeElement)) return;
+ list.innerHTML = services.map(service => `
+   <div class="service-row" data-service="${esc(service.id)}">
+     <div class="service-name"><strong>${esc(service.name)}</strong><small>${service.hours} horas incluidas · ${money(service.extra)} por hora adicional</small></div>
+     <label>Precio (ARS)<input class="catalog-input" type="number" inputmode="decimal" min="0" step="0.01" required value="${service.price}" data-field="precio_base" aria-label="Precio de ${esc(service.name)}"></label>
+     <label>Stock<input class="catalog-input" type="number" inputmode="numeric" min="0" max="2147483647" step="1" required value="${service.stock}" data-field="cantidad_disponible" aria-label="Stock de ${esc(service.name)}"></label>
+     <label class="catalog-active"><input class="service-toggle" type="checkbox" ${service.active ? "checked" : ""} data-field="activo" aria-label="Activar ${esc(service.name)}">Activo</label>
+     <p class="catalog-feedback form-feedback" role="status"></p>
+   </div>`).join("");
 }
-$("serviceForm").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);mutate(async()=>{check(await db.from("servicios").insert({nombre:f.get("name"),precio_base:+f.get("price"),horas_incluidas:+f.get("hours"),precio_hora_extra:+f.get("extra")}));e.target.reset()})};
-function renderChoices(selected=[]){$("serviceChoices").innerHTML=services.filter(s=>s.active||selected.includes(s.id)).map(s=>`<label class="choice"><input type="checkbox" name="items" value="${s.id}" ${selected.includes(s.id)?"checked":""}>${esc(s.name)} · ${money(s.price)}</label>`).join("");document.querySelectorAll('[name="items"]').forEach(i=>i.onchange=updateQuote)}
+
+const marginInput = $("marginForm").elements.minutes;
+function configFeedback(id, message, error = false) {
+ const status = $(id);
+ status.textContent = message;
+ status.classList.toggle("form-error", error);
+}
+
+$("serviceList").addEventListener("change", async event => {
+ const input = event.target;
+ const field = input.dataset.field;
+ const row = input.closest("[data-service]");
+ const id = row?.dataset.service;
+ const service = services.find(item => item.id === id);
+ if (!field || !service) return;
+
+ const property = { precio_base: "price", cantidad_disponible: "stock", activo: "active" }[field];
+ const checkbox = input.type === "checkbox";
+ const value = checkbox ? input.checked : input.valueAsNumber;
+ const feedback = row.querySelector(".catalog-feedback");
+ const report = (message, error = false) => {
+   if (feedback.isConnected) {
+     feedback.textContent = message;
+     feedback.classList.toggle("form-error", error);
+   } else configFeedback("configFeedback", message, error);
+ };
+ const revert = () => {
+   if (checkbox) input.checked = service[property];
+   else input.value = service[property];
+ };
+ if (!input.checkValidity()) {
+   report("Ingresá un valor válido para " + service.name + ".", true);
+   revert();
+   return;
+ }
+ if (value === service[property]) return;
+ report("");
+ const saved = await mutate(async () => {
+   check(await db.from("servicios").update({[field]: value}).eq("id", id).select("id").single());
+ }, message => report(message, true));
+ if (saved) report("Cambios guardados para " + service.name + ".");
+ else revert();
+});
+
+$("serviceForm").onsubmit = async event => {
+ event.preventDefault();
+ const form = event.target;
+ const fields = new FormData(form);
+ await mutate(async () => {
+   check(await db.from("servicios").insert({
+     nombre: fields.get("name").trim(),
+     precio_base: Number(fields.get("price")),
+     horas_incluidas: Number(fields.get("hours")),
+     precio_hora_extra: Number(fields.get("extra")),
+     cantidad_disponible: Number(fields.get("stock")),
+   }));
+   form.reset();
+   configFeedback("configFeedback", "Servicio agregado.");
+ }, message => configFeedback("configFeedback", message, true));
+};
+
+marginInput.oninput = () => { marginInput.dataset.dirty = "true"; };
+$("marginForm").onsubmit = async event => {
+ event.preventDefault();
+ const minutes = marginInput.valueAsNumber;
+ const saved = await mutate(async () => {
+   check(await db.from("configuracion").upsert({clave: marginKey, valor: minutes}, {onConflict: "clave"})
+     .select("valor").single());
+   marginMinutes = minutes;
+ }, message => configFeedback("marginFeedback", message, true));
+ delete marginInput.dataset.dirty;
+ marginInput.value = marginMinutes;
+ if (saved) configFeedback("marginFeedback", "Margen guardado.");
+};
+function renderChoices(lines = []) {
+ const selected = new Map(lines.map(line => [line.servicio_id, line.cantidad]));
+ $("serviceChoices").innerHTML = services.filter(service => service.active || selected.has(service.id)).map(service => {
+   const quantity = selected.get(service.id);
+   return `<div class="choice">
+     <label><input type="checkbox" name="items" value="${esc(service.id)}" ${quantity ? "checked" : ""}>${esc(service.name)} · ${money(service.price)}</label>
+     <input aria-label="Unidades de ${esc(service.name)}" id="quantity-${esc(service.id)}" class="choice-quantity" type="number" inputmode="numeric" min="1" max="2147483647" step="1" required value="${quantity ?? 1}" ${quantity ? "" : "disabled"}>
+   </div>`;
+ }).join("");
+}
+function quantityInput(id) { return $("quantity-" + id); }
+$("serviceChoices").addEventListener("input", event => {
+ const input = event.target;
+ if (input.name === "items") quantityInput(input.value).disabled = !input.checked;
+ updateQuote();
+});
 function chosen(){return [...document.querySelectorAll('[name="items"]:checked')].map(i=>i.value)}
 function calc(items,hours,discount){let t=0;items.forEach(id=>{let s=services.find(x=>x.id===id);if(s)t+=s.price+Math.max(0,hours-s.hours)*s.extra});return Math.max(0,t-(+discount||0))}
 function openBooking(id){
  if($("bookingDialog").open)return;
  editingId=id||null;const b=bookings.find(x=>x.id===id),f=$("bookingForm");f.reset();$("bookingModalTitle").textContent=b?"Editar registro":"Nueva reserva";
  for(const k of ["id","client","phone","birthdayName","age","date","time","duration","status","location","venue","discount","transport","paid","notes"])f.elements[k].value=b?.[k]??({time:"16:00",duration:3,status:"Consulta",discount:0,transport:0,paid:0}[k]??"");
- renderChoices(b?.items||[]);updateQuote();$("bookingDialog").showModal();
+ $("openPayments").classList.toggle("hidden", !b);
+ renderChoices(b?.lines);updateQuote();$("bookingDialog").showModal();
 }
+
+const paymentDialog = $("paymentDialog");
+const paymentForm = $("paymentForm");
+let paymentAttempt;
+
+function renderPaymentSummary(booking) {
+ const rows = payments.filter(payment => payment.reserva_id === booking.id)
+   .sort((a,b) => b.fecha_pago.localeCompare(a.fecha_pago) || b.id.localeCompare(a.id));
+ booking.paid = rows.reduce((sum, payment) => sum + Number(payment.monto), 0);
+ $("paymentClient").textContent = booking.client;
+ $("paymentReceived").textContent = money(booking.paid);
+ $("paymentBalance").textContent = money(Math.max(0, booking.total - booking.paid));
+ $("bookingForm").elements.paid.value = booking.paid;
+ $("paymentList").innerHTML = rows.map(payment => `<li><strong>${money(payment.monto)}</strong> · ${dateLabel(payment.fecha_pago)} · ${esc(payment.metodo)}${payment.observaciones ? " · " + esc(payment.observaciones) : ""}</li>`).join("")
+   || "<li>Todavía no hay cobros registrados.</li>";
+}
+
+$("openPayments").onclick = () => {
+ const booking = bookings.find(item => item.id === editingId);
+ if (!booking) return;
+ paymentForm.reset();
+ paymentForm.elements.paymentDate.value = iso(new Date());
+ paymentAttempt = undefined;
+ configFeedback("paymentFeedback", "");
+ renderPaymentSummary(booking);
+ paymentDialog.showModal();
+};
+$("closePayments").onclick = () => paymentDialog.close();
+paymentDialog.addEventListener("close", () => {
+ if ($("bookingDialog").open) updateQuote();
+});
+
+paymentForm.onsubmit = async event => {
+ event.preventDefault();
+ const bookingId = editingId;
+ const fields = new FormData(paymentForm);
+ const values = {
+   reserva_id: bookingId,
+   monto: Number(fields.get("amount")),
+   fecha_pago: fields.get("paymentDate"),
+   metodo: fields.get("method"),
+   observaciones: fields.get("memo").trim() || null,
+ };
+ const signature = JSON.stringify(values);
+ if (paymentAttempt?.signature !== signature) paymentAttempt = {id: crypto.randomUUID(), signature};
+ const id = paymentAttempt.id;
+ $("savePayment").disabled = true;
+ try {
+   await mutate(async () => {
+     const result = await db.from("pagos").upsert({id, ...values}, {onConflict: "id", ignoreDuplicates: true})
+       .select("id,reserva_id,monto,fecha_pago,metodo,observaciones").maybeSingle();
+     const saved = check(result) ?? check(await db.from("pagos").select("id,reserva_id,monto,fecha_pago,metodo,observaciones").eq("id", id).single());
+     if (!payments.some(payment => payment.id === id)) payments.push(saved);
+     const booking = bookings.find(item => item.id === bookingId);
+     if (booking && paymentDialog.open) renderPaymentSummary(booking);
+     paymentForm.reset();
+     paymentForm.elements.paymentDate.value = iso(new Date());
+     paymentAttempt = undefined;
+     configFeedback("paymentFeedback", "Cobro registrado.");
+   }, message => configFeedback("paymentFeedback", message, true));
+ } finally {
+   $("savePayment").disabled = false;
+ }
+};
 let quoteSeq=0;
 function updateQuote(){
- const f=$("bookingForm"),old=bookings.find(b=>b.id===editingId),hours=+f.elements.duration.value||3,base=chosen().reduce((sum,id)=>{const prev=old?.lines.find(l=>l.servicio_id===id),x=services.find(s=>s.id===id);return sum+(prev&&old.duration===hours?Number(prev.precio_unitario):x.price+Math.max(0,hours-x.hours)*x.extra)*(prev?.cantidad||1)},0),total=Math.max(0,base+(+f.elements.transport.value||0)-(+f.elements.discount.value||0)),paid=+f.elements.paid.value||0;
+ const f=$("bookingForm"),old=bookings.find(b=>b.id===editingId),items=chosen(),hours=+f.elements.duration.value||3,base=items.reduce((sum,id)=>{const prev=old?.lines.find(l=>l.servicio_id===id),x=services.find(s=>s.id===id);return sum+(prev&&old.duration===hours?Number(prev.precio_unitario):x.price+Math.max(0,hours-x.hours)*x.extra)*(quantityInput(id).valueAsNumber||0)},0),total=Math.max(0,base+(+f.elements.transport.value||0)-(+f.elements.discount.value||0)),paid=+f.elements.paid.value||0;
  $("quoteTotal").textContent=money(total);$("quoteBalance").textContent=money(Math.max(0,total-paid));
  const date=f.elements.date.value,time=f.elements.time.value,dur=+f.elements.duration.value||3;
  const seq=++quoteSeq; $("availabilityMessage").textContent="Consultando disponibilidad…";
- if(!date||!time||!chosen().length){$("availabilityMessage").textContent="Seleccioná fecha, horario y servicios.";return;}
- Promise.all(chosen().map(id=>db.rpc("disponibilidad",{p_servicio_id:id,p_fecha:date,p_hora:time,p_duracion:dur,p_reserva_id:editingId}))).then(results=>{if(seq!==quoteSeq)return;$("availabilityMessage").textContent=results.some(r=>r.error)?"No se pudo comprobar disponibilidad":results.some(r=>r.data<1)?"Hay servicios sin disponibilidad":"Servicios disponibles según la consulta";});
+ if(!date||!time||!items.length){$("availabilityMessage").textContent="Seleccioná fecha, horario y servicios.";return;}
+ if (items.some(id => !quantityInput(id).validity.valid)) {
+   $("availabilityMessage").textContent = "Ingresá una cantidad válida para cada servicio seleccionado.";
+   return;
+ }
+ const quantities = items.map(id => quantityInput(id).valueAsNumber);
+ Promise.all(items.map(id=>db.rpc("disponibilidad",{p_servicio_id:id,p_fecha:date,p_hora:time,p_duracion:dur,p_reserva_id:editingId}))).then(results=>{if(seq!==quoteSeq)return;$("availabilityMessage").textContent=results.some(r=>r.error)?"No se pudo comprobar disponibilidad":results.some((r,index)=>r.data<quantities[index])?"Hay servicios sin disponibilidad":"Servicios disponibles según la consulta";});
 }
 function timeOverlap(t1,d1,t2,d2){const min=t=>{let [h,m]=t.split(":").map(Number);return h*60+m};let a=min(t1),b=min(t2);return a<b+d2*60&&b<a+d1*60}
 ["duration","discount","transport","paid","date","time"].forEach(n=>$("bookingForm").elements[n].addEventListener("input",updateQuote));
@@ -87,7 +259,7 @@ $("bookingForm").onsubmit=e=>{
  e.preventDefault();const f=e.target.elements,items=chosen();if(!items.length)return alert("Seleccioná servicios");
  const old=bookings.find(b=>b.id===editingId);
  const data={cliente:f.client.value,telefono:f.phone.value,cumpleanero:f.birthdayName.value,edad:f.age.value,fecha:f.date.value,hora_inicio:f.time.value,duracion:+f.duration.value,estado:f.status.value,localidad:f.location.value,direccion:f.venue.value,descuento:+f.discount.value,traslado:+f.transport.value,observaciones:f.notes.value};
- const lines=items.map(id=>{const x=services.find(s=>s.id===id);const prev=old?.lines.find(l=>l.servicio_id===id);return {servicio_id:id,cantidad:prev?.cantidad||1,precio_unitario:prev&&old.duration===data.duracion?prev.precio_unitario:x.price+Math.max(0,data.duracion-x.hours)*x.extra}});
+ const lines=items.map(id=>{const x=services.find(s=>s.id===id);const prev=old?.lines.find(l=>l.servicio_id===id);return {servicio_id:id,cantidad:quantityInput(id).valueAsNumber,precio_unitario:prev&&old.duration===data.duracion?prev.precio_unitario:x.price+Math.max(0,data.duracion-x.hours)*x.extra}});
  mutate(async()=>{check(await db.rpc("guardar_reserva",{p_datos:data,p_servicios:lines,p_id:editingId}));$("bookingDialog").close();calendarDate=new Date(data.fecha+"T12:00:00");calendarDate.setDate(1);renderCalendar()});
 };
 function renderStats(){
@@ -99,10 +271,77 @@ function renderStats(){
  $("popularServices").innerHTML=sorted.length?sorted.map(([id,n])=>`<div class="popular-row"><span>${esc(services.find(s=>s.id===id)?.name||id)}</span><span>${n}</span></div>`).join(""):`<div class="empty">Todavía no hay servicios registrados.</div>`;
 }
 function check(r){if(r.error)throw new Error(r.error.message);return r.data}
-async function refresh(){if(!authorized||refreshing)return;refreshing=true;try{const [ss,rr,pp]=await Promise.all([db.from("servicios").select("*"),db.from("reservas").select("*,reserva_servicios(*)"),db.from("pagos").select("*")]);const ns=check(ss),nr=check(rr),np=check(pp);if(!authorized)return;services=ns.map(s=>({id:s.id,name:s.nombre,price:+s.precio_base,hours:+s.horas_incluidas,extra:+s.precio_hora_extra,active:s.activo}));payments=np;bookings=nr.map(r=>({id:r.id,client:r.cliente,phone:r.telefono,birthdayName:r.cumpleanero,age:r.edad,date:r.fecha,time:r.hora_inicio?.slice(0,5)||"",duration:+r.duracion,status:r.estado,location:r.localidad,venue:r.direccion,discount:+r.descuento,transport:+r.traslado,total:+r.total,notes:r.observaciones,items:r.reserva_servicios.map(x=>x.servicio_id),lines:r.reserva_servicios,paid:np.filter(x=>x.reserva_id===r.id).reduce((a,x)=>a+Number(x.monto),0)}));render();$("connectionStatus").textContent="Conectado a la nube";}finally{refreshing=false}}
-let writing=false;async function mutate(fn){if(!authorized||writing)return;writing=true;try{await fn();await refresh()}catch(e){alert(e.message)}finally{writing=false}}
+let sessionVersion = 0;
+function refresh() {
+ if (!authorized) return Promise.resolve();
+ if (refreshTask) return refreshTask;
+ const version = sessionVersion;
+ refreshTask = (async () => {
+   const [serviceResult, bookingResult, paymentResult, configResult] = await Promise.all([
+     db.from("servicios").select("*"),
+     db.from("reservas").select("*,reserva_servicios(*)"),
+     db.from("pagos").select("*"),
+     db.from("configuracion").select("valor").eq("clave", marginKey).maybeSingle(),
+   ]);
+   const serviceRows = check(serviceResult);
+   const bookingRows = check(bookingResult);
+   const paymentRows = check(paymentResult);
+   const config = check(configResult);
+   if (!authorized || version !== sessionVersion) return;
+   services = serviceRows.map(s => ({
+     id: s.id, name: s.nombre, price: +s.precio_base, hours: +s.horas_incluidas,
+     extra: +s.precio_hora_extra, active: s.activo, stock: s.cantidad_disponible,
+   }));
+   payments = paymentRows;
+   const totals = new Map();
+   payments.forEach(payment => totals.set(payment.reserva_id, (totals.get(payment.reserva_id) ?? 0) + Number(payment.monto)));
+   bookings = bookingRows.map(r => ({
+     id: r.id, client: r.cliente, phone: r.telefono, birthdayName: r.cumpleanero,
+     age: r.edad, date: r.fecha, time: r.hora_inicio?.slice(0, 5) || "",
+     duration: +r.duracion, status: r.estado, location: r.localidad,
+     venue: r.direccion, discount: +r.descuento, transport: +r.traslado,
+     total: +r.total, notes: r.observaciones, items: r.reserva_servicios.map(x => x.servicio_id),
+     lines: r.reserva_servicios, paid: totals.get(r.id) ?? 0,
+   }));
+   marginMinutes = Number(config?.valor ?? 60);
+   if (!marginInput.dataset.dirty) marginInput.value = marginMinutes;
+   render();
+   $("connectionStatus").textContent = "Conectado a la nube";
+ })().finally(() => { refreshTask = undefined; });
+ return refreshTask;
+}
+
+let writing = false;
+async function mutate(fn, onError = message => alert(message)) {
+ if (!authorized || writing) {
+   onError("Esperá a que termine la operación anterior e intentá de nuevo.");
+   return false;
+ }
+ writing = true;
+ try {
+   await refreshTask?.catch(() => {});
+   if (!authorized) return false;
+   await fn();
+   await refresh().catch(() => { $("connectionStatus").textContent = "Sin sincronizar"; });
+   return true;
+ } catch (error) {
+   onError(error.message);
+   return false;
+ } finally {
+   writing = false;
+ }
+}
 async function enter(session){authorized=false;if(!session)return;try{const profile=check(await db.from("usuarios").select("nombre,activo").eq("id",session.user.id).maybeSingle());if(!profile?.activo)throw Error("Cuenta no autorizada");authorized=true;await refresh();$("loginPanel").classList.add("hidden");$("appShell").classList.remove("hidden");}catch(e){authorized=false;$("loginError").textContent=e.message;await db.auth.signOut()}}
 $("loginForm").onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.target);const data=check(await db.auth.signInWithPassword({email:f.get("email"),password:f.get("password")}));e.target.reset();await enter(data.session)}catch(e){$("loginError").textContent=e.message}};
-$("logout").onclick=async()=>{authorized=false;services=[];bookings=[];payments=[];$("bookingDialog").close();render();$("appShell").classList.add("hidden");$("loginPanel").classList.remove("hidden");await db.auth.signOut()};
-if(db){db.auth.getSession().then(r=>enter(r.data.session));setInterval(()=>{if(!writing)refresh().catch(()=>{$("connectionStatus").textContent="Sin sincronizar"})},15000);window.addEventListener("focus",()=>refresh().catch(()=>{}));}else $("loginError").textContent="No se pudo cargar Supabase. Revisá internet.";
+$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];marginInput.value="";delete marginInput.dataset.dirty;paymentDialog.close();$("bookingDialog").close();render();$("appShell").classList.add("hidden");$("loginPanel").classList.remove("hidden");await db.auth.signOut()};
+function sync() {
+ if (!writing) refresh().catch(() => { $("connectionStatus").textContent = "Sin sincronizar"; });
+}
+if(db){
+ db.auth.getSession().then(r=>enter(r.data.session));
+ setInterval(sync,15000);
+ window.addEventListener("focus",sync);
+ window.addEventListener("online",sync);
+ window.addEventListener("offline",()=>{ $("connectionStatus").textContent = "Sin conexión"; });
+}else $("loginError").textContent="Necesitás conexión para iniciar sesión y guardar reservas.";
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
