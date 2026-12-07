@@ -1,0 +1,10 @@
+{
+  "name": "Entre Nubes",
+  "short_name": "Entre Nubes",
+  "description": "Gestión de alquileres Entre Nubes",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#fcfafb",
+  "theme_color": "#f8edf4",
+  "icons": [{"src":"./icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
