@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=8">
+  <link rel="stylesheet" href="./styles.css?v=9">
 </head>
 <body>
   <section id="loginPanel" class="panel" style="max-width:420px;margin:8vh auto;padding:24px"><h1>☁ Entre Nubes</h1><p>Ingresá con tu cuenta autorizada.</p><form id="loginForm" class="stack"><label>Correo<input name="email" type="email" required autocomplete="username"></label><label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Ingresar</button></form><p id="loginError" role="alert"></p></section><div class="app-shell hidden" id="appShell">
@@ -70,7 +70,7 @@
         <p id="configFeedback" class="form-feedback" role="status"></p>
         <div class="config-layout">
           <div class="panel">
-            <div class="panel-heading"><div><h2>Catálogo de servicios</h2></div></div>
+            <div class="panel-heading"><div><h2>Catálogo de servicios</h2><p>Dejá el precio en combo vacío para usar la tarifa normal.</p></div></div>
             <div id="serviceList"></div>
           </div>
           <div class="config-sidebar">
@@ -87,6 +87,7 @@
               <form id="serviceForm" class="stack">
                 <label>Nombre del servicio<input name="name" required placeholder="Ej. Plaza blanda"></label>
                 <label>Precio base (ARS)<input name="price" type="number" inputmode="decimal" min="0" step="0.01" required></label>
+                <label>Precio en combo (ARS)<input name="comboPrice" type="number" inputmode="decimal" min="0" max="9999999999.99" step="0.01"></label>
                 <label>Duración incluida (horas)<input name="hours" type="number" inputmode="decimal" min="0.01" step="0.01" value="3" required></label>
                 <label>Adicional por hora (ARS)<input name="extra" type="number" inputmode="decimal" min="0" step="0.01" value="10000" required></label>
                 <label>Unidades en stock<input name="stock" type="number" inputmode="numeric" min="0" max="2147483647" step="1" value="1" required></label>
@@ -152,13 +153,16 @@
           <div><span>Total</span><strong id="quoteTotal">$0</strong></div>
           <div><span>Saldo</span><strong id="quoteBalance">$0</strong></div>
           <div id="quotePaidRow" class="hidden"><span>Cobrado</span><strong id="quotePaid">$0</strong></div>
+          <div id="quoteComboRow" class="hidden"><span>Ahorro por combo</span><strong id="quoteCombo">$0</strong></div>
+          <p id="quoteStatus" class="form-feedback" role="status"></p>
+          <button type="button" id="retryQuote" class="tiny-button hidden">Reintentar cálculo</button>
           <p id="availabilityMessage" aria-live="polite">Seleccioná fecha y servicios para comprobar disponibilidad.</p>
         </div>
         <button type="button" class="secondary-button hidden" id="openPayments">Ver y registrar cobros</button>
       </div>
       <div class="modal-actions">
         <button type="button" class="secondary-button" id="cancelDialog">Cancelar</button>
-        <button class="primary-button" type="submit">Guardar registro</button>
+        <button class="primary-button" id="saveBooking" type="submit">Guardar registro</button>
       </div>
     </form>
   </dialog>
@@ -185,6 +189,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=8"></script>
+  <script src="./app.js?v=9"></script>
 </body>
 </html>
