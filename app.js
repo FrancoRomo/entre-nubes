@@ -71,9 +71,9 @@ function paymentStatus(booking, today) {
  return paid > 0 ? "Señado" : "Pendiente";
 }
 function renderTable(){
- const q=$("searchInput").value.toLowerCase(),filter=$("statusFilter").value;
+ const filter = $("statusFilter").value;
  const today = todayAtBusiness();
- const rows=bookings.filter(b=>(filter==="todos"||b.status===filter)&&[b.client,b.birthdayName,b.phone,b.location,b.venue].join(" ").toLowerCase().includes(q)).sort(chronological);
+ const rows=bookings.filter(b => filter === "todos" || b.status === filter).sort(chronological);
  $("bookingCount").textContent=`${rows.length} registros`;
  $("bookingTableBody").innerHTML = rows.length ? rows.map(b => {
    const payment = paymentStatus(b, today);
@@ -105,21 +105,29 @@ function renderTable(){
    mutate(async () => check(await db.from("reservas").delete().eq("id", booking.id).select("id").single()));
  });
 }
-$("searchInput").oninput=renderTable;$("statusFilter").onchange=renderTable;
+$("statusFilter").onchange = renderTable;
 function renderServices(){
  const list = $("serviceList");
- if (authorized && list.contains(document.activeElement)) return;
+ const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.service : null;
  list.innerHTML = services.map(service => `
-   <div class="service-row" data-service="${esc(service.id)}">
-     <div class="service-name"><strong>${esc(service.name)}</strong><small>${service.hours} horas incluidas · ${money(service.extra)} por hora adicional</small></div>
-     <div class="catalog-prices">
-       <label>Normal (ARS)<input class="catalog-input" type="number" inputmode="decimal" min="0" step="0.01" required value="${service.price}" data-field="precio_base" aria-label="Precio normal de ${esc(service.name)}"></label>
-       <label>En combo (ARS)<input class="catalog-input" type="number" inputmode="decimal" min="0" max="9999999999.99" step="0.01" value="${service.comboPrice ?? ""}" data-field="precio_combo" aria-label="Precio en combo de ${esc(service.name)}"></label>
-     </div>
-     <label>Stock<input class="catalog-input" type="number" inputmode="numeric" min="0" max="2147483647" step="1" required value="${service.stock}" data-field="cantidad_disponible" aria-label="Stock de ${esc(service.name)}"></label>
-     <label class="catalog-active"><input class="service-toggle" type="checkbox" ${service.active ? "checked" : ""} data-field="activo" aria-label="Activar ${esc(service.name)}">Activo</label>
-     <p class="catalog-feedback form-feedback" role="status"></p>
-   </div>`).join("");
+   <button type="button" class="service-row service-card" data-service="${esc(service.id)}" aria-label="Editar servicio ${esc(service.name)}">
+     <span class="service-name">
+       <strong>${esc(service.name)}</strong>
+       <small>${service.hours} h incluidas · ${money(service.extra)} por hora extra</small>
+       <small>Stock ${service.stock} · ${service.active ? "Activo" : "Inactivo"}</small>
+     </span>
+     <span class="service-cost">
+       <strong>${money(service.price)}</strong>
+       ${service.comboPrice == null ? "" : `<small>${money(service.comboPrice)} en combo</small>`}
+     </span>
+     <span class="service-chevron" aria-hidden="true">›</span>
+   </button>`).join("") || '<p class="empty">Todavía no hay servicios.</p>';
+ if (focusedId) focusService(focusedId);
+}
+
+function focusService(id) {
+ const button = id ? $("serviceList").querySelector('[data-service="' + CSS.escape(id) + '"]') : $("addService");
+ button?.focus({preventScroll: true});
 }
 
 const marginInput = $("marginForm").elements.minutes;
@@ -129,58 +137,100 @@ function configFeedback(id, message, error = false) {
  status.classList.toggle("form-error", error);
 }
 
-$("serviceList").addEventListener("change", async event => {
- const input = event.target;
- const field = input.dataset.field;
- const row = input.closest("[data-service]");
- const id = row?.dataset.service;
- const service = services.find(item => item.id === id);
- if (!field || !service) return;
+const serviceDialog = $("serviceDialog");
+const serviceForm = $("serviceForm");
+const saveService = $("saveService");
+let editingService;
 
- const property = {precio_base: "price", precio_combo: "comboPrice", cantidad_disponible: "stock", activo: "active"}[field];
- const checkbox = input.type === "checkbox";
- const value = checkbox ? input.checked : input.value === "" ? null : input.valueAsNumber;
- const feedback = row.querySelector(".catalog-feedback");
- const report = (message, error = false) => {
-   if (feedback.isConnected) {
-     feedback.textContent = message;
-     feedback.classList.toggle("form-error", error);
-   } else configFeedback("configFeedback", message, error);
- };
- const revert = () => {
-   if (checkbox) input.checked = service[property];
-   else input.value = service[property] ?? "";
- };
- if (!input.checkValidity()) {
-   report("Ingresá un valor válido para " + service.name + ".", true);
-   revert();
-   return;
+function openService(service) {
+ editingService = service;
+ serviceForm.reset();
+ if (service) {
+   const fields = serviceForm.elements;
+   fields.name.value = service.name;
+   fields.price.value = service.price;
+   fields.comboPrice.value = service.comboPrice ?? "";
+   fields.hours.value = service.hours;
+   fields.extra.value = service.extra;
+   fields.stock.value = service.stock;
+   fields.active.checked = service.active;
  }
- if (value === service[property]) return;
- report("");
- const saved = await mutate(async () => {
-   check(await db.from("servicios").update({[field]: value}).eq("id", id).select("id").single());
- }, message => report(message, true));
- if (saved) report("Cambios guardados para " + service.name + ".");
- else revert();
+ $("serviceTitle").textContent = service ? "Editar servicio" : "Agregar servicio";
+ configFeedback("serviceFeedback", "");
+ serviceDialog.showModal();
+}
+
+$("addService").onclick = () => openService();
+$("serviceList").onclick = event => {
+ const button = event.target.closest("[data-service]");
+ const service = services.find(item => item.id === button?.dataset.service);
+ if (service) openService(service);
+};
+
+function closeService() {
+ if (!saveService.disabled) serviceDialog.close();
+}
+$("closeService").onclick = $("cancelService").onclick = closeService;
+serviceDialog.addEventListener("cancel", event => {
+ if (saveService.disabled) event.preventDefault();
+});
+serviceDialog.addEventListener("close", () => {
+ if (authorized) focusService(editingService?.id);
 });
 
-$("serviceForm").onsubmit = async event => {
+serviceForm.onsubmit = async event => {
  event.preventDefault();
- const form = event.target;
- const fields = new FormData(form);
- await mutate(async () => {
-   check(await db.from("servicios").insert({
-     nombre: fields.get("name").trim(),
-     precio_base: Number(fields.get("price")),
-     precio_combo: fields.get("comboPrice") === "" ? null : Number(fields.get("comboPrice")),
-     horas_incluidas: Number(fields.get("hours")),
-     precio_hora_extra: Number(fields.get("extra")),
-     cantidad_disponible: Number(fields.get("stock")),
-   }));
-   form.reset();
-   configFeedback("configFeedback", "Servicio agregado.");
- }, message => configFeedback("configFeedback", message, true));
+ const fields = serviceForm.elements;
+ const values = {
+   nombre: fields.name.value.trim(),
+   precio_base: fields.price.valueAsNumber,
+   precio_combo: fields.comboPrice.value === "" ? null : fields.comboPrice.valueAsNumber,
+   horas_incluidas: fields.hours.valueAsNumber,
+   precio_hora_extra: fields.extra.valueAsNumber,
+   cantidad_disponible: fields.stock.valueAsNumber,
+   activo: fields.active.checked,
+ };
+ if (!values.nombre) {
+   configFeedback("serviceFeedback", "Ingresá el nombre del servicio.", true);
+   fields.name.focus();
+   return;
+ }
+ const current = editingService;
+ const before = current && {
+   nombre: current.name, precio_base: current.price, precio_combo: current.comboPrice,
+   horas_incluidas: current.hours, precio_hora_extra: current.extra,
+   cantidad_disponible: current.stock, activo: current.active,
+ };
+ const changes = before
+   ? Object.fromEntries(Object.entries(values).filter(([field, value]) => value !== before[field]))
+   : values;
+ if (!Object.keys(changes).length) {
+   serviceDialog.close();
+   return;
+ }
+ configFeedback("serviceFeedback", "");
+ saveService.disabled = true;
+ try {
+   const saved = await mutate(async () => {
+     if (!current) {
+       check(await db.from("servicios").insert(values));
+       return;
+     }
+     let request = db.from("servicios").update(changes).eq("id", current.id);
+     for (const field of Object.keys(changes)) {
+       request = before[field] === null ? request.is(field, null) : request.eq(field, before[field]);
+     }
+     if (!check(await request.select("id").maybeSingle())) {
+       throw new Error("El servicio cambió mientras lo editabas. Volvé a abrir su ficha.");
+     }
+   }, message => configFeedback("serviceFeedback", message, true));
+   if (saved) {
+     serviceDialog.close();
+     configFeedback("configFeedback", current ? "Cambios guardados." : "Servicio agregado.");
+   }
+ } finally {
+   saveService.disabled = false;
+ }
 };
 
 marginInput.oninput = () => { marginInput.dataset.dirty = "true"; };
@@ -548,7 +598,7 @@ async function mutate(fn, onError = message => alert(message)) {
 }
 async function enter(session){authorized=false;if(!session)return;try{const profile=check(await db.from("usuarios").select("nombre,activo").eq("id",session.user.id).maybeSingle());if(!profile?.activo)throw Error("Cuenta no autorizada");authorized=true;await refresh();$("loginPanel").classList.add("hidden");$("appShell").classList.remove("hidden");}catch(e){authorized=false;$("loginError").textContent=e.message;await db.auth.signOut()}}
 $("loginForm").onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.target);const data=check(await db.auth.signInWithPassword({email:f.get("email"),password:f.get("password")}));e.target.reset();await enter(data.session)}catch(e){$("loginError").textContent=e.message}};
-$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];marginInput.value="";delete marginInput.dataset.dirty;paymentDialog.close();$("bookingDialog").close();render();$("appShell").classList.add("hidden");$("loginPanel").classList.remove("hidden");await db.auth.signOut()};
+$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];marginInput.value="";delete marginInput.dataset.dirty;serviceDialog.close();paymentDialog.close();$("bookingDialog").close();render();$("appShell").classList.add("hidden");$("loginPanel").classList.remove("hidden");await db.auth.signOut()};
 function sync() {
  if (!writing) refresh().catch(() => { $("connectionStatus").textContent = "Sin sincronizar"; });
 }
