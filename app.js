@@ -26,6 +26,7 @@ $("nextMonth").onclick=()=>{calendarDate.setMonth(calendarDate.getMonth()+1);ren
 $("todayMonth").onclick=()=>{calendarDate=new Date();calendarDate.setDate(1);renderCalendar()};
 $("closeDialog").onclick=$("cancelDialog").onclick=()=> $("bookingDialog").close();
 function render(){save();renderCalendar();renderTable();renderServices();renderStats()}
+function chronological(a,b){return a.date.localeCompare(b.date)||(a.time||"99:99").localeCompare(b.time||"99:99")||a.id.localeCompare(b.id)}
 function renderCalendar(){
  const y=calendarDate.getFullYear(),m=calendarDate.getMonth(),first=new Date(y,m,1),offset=(first.getDay()+6)%7;
  const days=new Date(y,m+1,0).getDate(),prevDays=new Date(y,m,0).getDate();
@@ -36,20 +37,22 @@ function renderCalendar(){
   if(i<offset){d=prevDays-offset+i+1;monthOffset=-1}
   else if(i>=offset+days){d=i-offset-days+1;monthOffset=1}
   else d=i-offset+1;
-  const dt=new Date(y,m+monthOffset,d),key=iso(dt),events=bookings.filter(b=>b.date===key&&b.status==="Reserva");
+  const dt=new Date(y,m+monthOffset,d),key=iso(dt),events=bookings.filter(b=>b.date===key&&b.status==="Reserva").sort(chronological);
   const isToday=key===iso(new Date()),isCurrent=monthOffset===0;
-  const eventHTML=events.slice(0,3).map(b=>`<div class="calendar-event" title="${esc(b.client)} · ${esc(modelName(b.items))}"><b>${esc(modelName(b.items))}</b><span>${esc(b.time)} · ${esc(b.client)}</span></div>`).join("");
+  const eventHTML=events.slice(0,3).map(b=>`<button type="button" class="calendar-event" data-calendar-edit="${esc(b.id)}" title="${esc(b.client)} · ${esc(modelName(b.items))}"><b>${esc(modelName(b.items))}</b><span>${esc(b.time)} · ${esc(b.client)}</span></button>`).join("");
   cells.push(`<div class="calendar-day ${isCurrent?"":"outside"} ${events.length?"occupied":""} ${isToday?"today":""}" data-date="${key}"><span class="day-number">${d}</span><div class="day-events">${eventHTML}${events.length>3?`<small>+${events.length-3} más</small>`:""}</div></div>`);
  }
  $("calendarGrid").innerHTML=cells.join("");
+ document.querySelectorAll("[data-calendar-edit]").forEach(x=>x.onclick=()=>openBooking(x.dataset.calendarEdit));
 }
 function modelName(ids=[]){return (ids||[]).map(id=>services.find(s=>s.id===id)?.name||id).join(" + ")||"Sin modelo"}
 function renderTable(){
  const q=$("searchInput").value.toLowerCase(),filter=$("statusFilter").value;
- const rows=bookings.filter(b=>(filter==="todos"||b.status===filter)&&[b.client,b.birthdayName,b.phone,b.location,b.venue].join(" ").toLowerCase().includes(q)).sort((a,b)=>(a.date+a.time).localeCompare(b.date+b.time));
+ const rows=bookings.filter(b=>(filter==="todos"||b.status===filter)&&[b.client,b.birthdayName,b.phone,b.location,b.venue].join(" ").toLowerCase().includes(q)).sort(chronological);
  $("bookingCount").textContent=`${rows.length} registros`;
- $("bookingTableBody").innerHTML=rows.length?rows.map(b=>`<tr>
- <td class="model-cell">${esc(modelName(b.items))}</td><td>${dateLabel(b.date)}</td><td><b>${esc(b.client)}</b><small>${esc(b.birthdayName||"")}${b.age?" · "+b.age+" años":""}</small></td><td>${esc(b.phone)}</td><td>${b.duration||3}</td><td>${esc(b.time)}</td><td>${esc(b.location)}</td><td>${esc(b.venue)}</td><td>${money(b.paid)}</td><td><b>${money(b.total)}</b></td><td>${money(b.discount)}</td><td><b>${money(Math.max(0,b.total-b.paid))}</b></td><td><span class="status ${b.status}">${b.status}</span></td><td class="notes-cell">${esc(b.notes)}</td><td><div class="row-actions"><button class="tiny-button" data-edit="${b.id}">Editar</button><button class="tiny-button" data-delete="${b.id}">×</button></div></td></tr>`).join(""):`<tr><td colspan="15" class="empty">Todavía no hay registros. Tocá “Nueva reserva” para cargar el primero.</td></tr>`;
+ $("bookingTableBody").innerHTML=rows.length?rows.map(b=>`<tr data-booking="${esc(b.id)}">
+ <td class="model-cell">${esc(modelName(b.items))}</td><td>${dateLabel(b.date)}</td><td><button type="button" class="client-edit" data-edit="${esc(b.id)}">${esc(b.client)} ✎</button><small>${esc(b.birthdayName||"")}${b.age?" · "+b.age+" años":""}</small></td><td>${esc(b.phone)}</td><td>${b.duration||3}</td><td>${esc(b.time)}</td><td>${esc(b.location)}</td><td>${esc(b.venue)}</td><td>${money(b.paid)}</td><td><b>${money(b.total)}</b></td><td>${money(b.discount)}</td><td><b>${money(Math.max(0,b.total-b.paid))}</b></td><td><span class="status ${b.status}">${b.status}</span></td><td class="notes-cell">${esc(b.notes)}</td><td><div class="row-actions"><button class="tiny-button" data-edit="${b.id}">Editar</button><button class="tiny-button" data-delete="${b.id}">×</button></div></td></tr>`).join(""):`<tr><td colspan="15" class="empty">Todavía no hay registros. Tocá “Nueva reserva” para cargar el primero.</td></tr>`;
+ document.querySelectorAll("[data-booking]").forEach(x=>x.onclick=e=>{if(!e.target.closest("button"))openBooking(x.dataset.booking)});
  document.querySelectorAll("[data-edit]").forEach(x=>x.onclick=()=>openBooking(x.dataset.edit));
  document.querySelectorAll("[data-delete]").forEach(x=>x.onclick=()=>{if(confirm("¿Cancelar este registro?")){mutate(async()=>check(await db.from("reservas").update({estado:"Cancelada"}).eq("id",x.dataset.delete)))}});
 }
@@ -60,17 +63,18 @@ function renderServices(){
  document.querySelectorAll("[data-active]").forEach(i=>i.onchange=()=>{mutate(async()=>check(await db.from("servicios").update({activo:i.checked}).eq("id",i.dataset.active)))});
 }
 $("serviceForm").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);mutate(async()=>{check(await db.from("servicios").insert({nombre:f.get("name"),precio_base:+f.get("price"),horas_incluidas:+f.get("hours"),precio_hora_extra:+f.get("extra")}));e.target.reset()})};
-function renderChoices(selected=[]){$("serviceChoices").innerHTML=services.filter(s=>s.active).map(s=>`<label class="choice"><input type="checkbox" name="items" value="${s.id}" ${selected.includes(s.id)?"checked":""}>${esc(s.name)} · ${money(s.price)}</label>`).join("");document.querySelectorAll('[name="items"]').forEach(i=>i.onchange=updateQuote)}
+function renderChoices(selected=[]){$("serviceChoices").innerHTML=services.filter(s=>s.active||selected.includes(s.id)).map(s=>`<label class="choice"><input type="checkbox" name="items" value="${s.id}" ${selected.includes(s.id)?"checked":""}>${esc(s.name)} · ${money(s.price)}</label>`).join("");document.querySelectorAll('[name="items"]').forEach(i=>i.onchange=updateQuote)}
 function chosen(){return [...document.querySelectorAll('[name="items"]:checked')].map(i=>i.value)}
 function calc(items,hours,discount){let t=0;items.forEach(id=>{let s=services.find(x=>x.id===id);if(s)t+=s.price+Math.max(0,hours-s.hours)*s.extra});return Math.max(0,t-(+discount||0))}
 function openBooking(id){
+ if($("bookingDialog").open)return;
  editingId=id||null;const b=bookings.find(x=>x.id===id),f=$("bookingForm");f.reset();$("bookingModalTitle").textContent=b?"Editar registro":"Nueva reserva";
  for(const k of ["id","client","phone","birthdayName","age","date","time","duration","status","location","venue","discount","transport","paid","notes"])f.elements[k].value=b?.[k]??({time:"16:00",duration:3,status:"Consulta",discount:0,transport:0,paid:0}[k]??"");
  renderChoices(b?.items||[]);updateQuote();$("bookingDialog").showModal();
 }
 let quoteSeq=0;
 function updateQuote(){
- const f=$("bookingForm"),total=Math.max(0,calc(chosen(),+f.elements.duration.value||3,0)+(+f.elements.transport.value||0)-(+f.elements.discount.value||0)),paid=+f.elements.paid.value||0;
+ const f=$("bookingForm"),old=bookings.find(b=>b.id===editingId),hours=+f.elements.duration.value||3,base=chosen().reduce((sum,id)=>{const prev=old?.lines.find(l=>l.servicio_id===id),x=services.find(s=>s.id===id);return sum+(prev&&old.duration===hours?Number(prev.precio_unitario):x.price+Math.max(0,hours-x.hours)*x.extra)*(prev?.cantidad||1)},0),total=Math.max(0,base+(+f.elements.transport.value||0)-(+f.elements.discount.value||0)),paid=+f.elements.paid.value||0;
  $("quoteTotal").textContent=money(total);$("quoteBalance").textContent=money(Math.max(0,total-paid));
  const date=f.elements.date.value,time=f.elements.time.value,dur=+f.elements.duration.value||3;
  const seq=++quoteSeq; $("availabilityMessage").textContent="Consultando disponibilidad…";
@@ -84,7 +88,7 @@ $("bookingForm").onsubmit=e=>{
  const old=bookings.find(b=>b.id===editingId);
  const data={cliente:f.client.value,telefono:f.phone.value,cumpleanero:f.birthdayName.value,edad:f.age.value,fecha:f.date.value,hora_inicio:f.time.value,duracion:+f.duration.value,estado:f.status.value,localidad:f.location.value,direccion:f.venue.value,descuento:+f.discount.value,traslado:+f.transport.value,observaciones:f.notes.value};
  const lines=items.map(id=>{const x=services.find(s=>s.id===id);const prev=old?.lines.find(l=>l.servicio_id===id);return {servicio_id:id,cantidad:prev?.cantidad||1,precio_unitario:prev&&old.duration===data.duracion?prev.precio_unitario:x.price+Math.max(0,data.duracion-x.hours)*x.extra}});
- mutate(async()=>{check(await db.rpc("guardar_reserva",{p_datos:data,p_servicios:lines,p_id:editingId}));$("bookingDialog").close()});
+ mutate(async()=>{check(await db.rpc("guardar_reserva",{p_datos:data,p_servicios:lines,p_id:editingId}));$("bookingDialog").close();calendarDate=new Date(data.fecha+"T12:00:00");calendarDate.setDate(1);renderCalendar()});
 };
 function renderStats(){
  const confirmed=bookings.filter(b=>b.status==="Reserva"),received=bookings.reduce((s,b)=>s+(b.paid||0),0),value=confirmed.reduce((s,b)=>s+b.total,0),conversion=bookings.length?Math.round(confirmed.length/bookings.length*100):0;
