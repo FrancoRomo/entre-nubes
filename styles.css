@@ -55,20 +55,27 @@ body {
 #loginPanel { width: calc(100% - 30px); }
 .config-layout > *, .stats-layout > * { min-width: 0; }
 .config-sidebar { display: grid; align-content: start; gap: 16px; }
-.service-row { grid-template-columns: minmax(0, 1fr) 110px 75px auto; }
-.service-name { min-width: 0; overflow-wrap: anywhere; }
-.service-row label { display: grid; gap: 6px; font-size: 12px; }
-.catalog-input {
+.service-catalog-heading { flex-wrap: wrap; }
+.service-card {
   width: 100%;
-  min-width: 0;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  grid-template-columns: minmax(0, 1fr) auto 12px;
+  min-height: 54px;
+  padding: 10px 4px;
+  text-align: start;
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
 }
-.service-row .catalog-active { display: flex; align-items: center; align-self: end; min-height: 36px; }
-.catalog-active .service-toggle { margin: 0; width: 18px; height: 18px; }
-.catalog-feedback { grid-column: 1 / -1; margin: 0; }
-.catalog-prices { display: grid; gap: 6px; }
+.service-card:hover, .service-card:focus-visible { background: #faf4f8; }
+.service-card:focus-visible { outline: 2px solid #9e6e8b; outline-offset: -2px; }
+.service-name { min-width: 0; overflow-wrap: anywhere; }
+.service-cost { text-align: end; }
+.service-chevron { color: #76536c; font-size: 22px; line-height: 1; }
+.service-fields .service-active { display: flex; align-items: center; align-self: end; min-height: 38px; }
+.service-fields .service-active input { width: 20px; height: 20px; margin: 0 4px 0 0; }
+#saveService:disabled { opacity: .6; }
 .form-feedback { margin: 4px 0 10px; color: #3e6358; font-size: 13px; overflow-wrap: anywhere; }
 .form-error { color: #96392f; }
 .form-feedback:empty { display: none; }
@@ -167,13 +174,9 @@ body {
   .calendar-day { min-height: 58px; }
   .calendar-event { min-height: 28px; }
   .stack input, .form-grid input, .form-grid select, .form-grid textarea,
-  .search-wrap input, .toolbar select, .catalog-input { font-size: 16px; }
+  .toolbar select { font-size: 16px; }
   .form-grid > *, .form-grid fieldset { min-width: 0; }
-  .service-row { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 8px; }
-  .service-name { grid-column: 1 / -1; }
-  .catalog-prices { grid-column: 1 / -1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .service-row .service-toggle { grid-area: auto; }
-  .service-row .catalog-active { min-height: 44px; }
+  .service-card { gap: 8px; }
   .reservations-table { min-width: 0; display: block; white-space: normal; font-size: 13px; }
   .reservations-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .reservations-table tbody { display: block; }
