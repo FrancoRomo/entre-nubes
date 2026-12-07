@@ -112,7 +112,10 @@ function renderServices(){
  list.innerHTML = services.map(service => `
    <div class="service-row" data-service="${esc(service.id)}">
      <div class="service-name"><strong>${esc(service.name)}</strong><small>${service.hours} horas incluidas · ${money(service.extra)} por hora adicional</small></div>
-     <label>Precio (ARS)<input class="catalog-input" type="number" inputmode="decimal" min="0" step="0.01" required value="${service.price}" data-field="precio_base" aria-label="Precio de ${esc(service.name)}"></label>
+     <div class="catalog-prices">
+       <label>Normal (ARS)<input class="catalog-input" type="number" inputmode="decimal" min="0" step="0.01" required value="${service.price}" data-field="precio_base" aria-label="Precio normal de ${esc(service.name)}"></label>
+       <label>En combo (ARS)<input class="catalog-input" type="number" inputmode="decimal" min="0" max="9999999999.99" step="0.01" value="${service.comboPrice ?? ""}" data-field="precio_combo" aria-label="Precio en combo de ${esc(service.name)}"></label>
+     </div>
      <label>Stock<input class="catalog-input" type="number" inputmode="numeric" min="0" max="2147483647" step="1" required value="${service.stock}" data-field="cantidad_disponible" aria-label="Stock de ${esc(service.name)}"></label>
      <label class="catalog-active"><input class="service-toggle" type="checkbox" ${service.active ? "checked" : ""} data-field="activo" aria-label="Activar ${esc(service.name)}">Activo</label>
      <p class="catalog-feedback form-feedback" role="status"></p>
@@ -134,9 +137,9 @@ $("serviceList").addEventListener("change", async event => {
  const service = services.find(item => item.id === id);
  if (!field || !service) return;
 
- const property = { precio_base: "price", cantidad_disponible: "stock", activo: "active" }[field];
+ const property = {precio_base: "price", precio_combo: "comboPrice", cantidad_disponible: "stock", activo: "active"}[field];
  const checkbox = input.type === "checkbox";
- const value = checkbox ? input.checked : input.valueAsNumber;
+ const value = checkbox ? input.checked : input.value === "" ? null : input.valueAsNumber;
  const feedback = row.querySelector(".catalog-feedback");
  const report = (message, error = false) => {
    if (feedback.isConnected) {
@@ -146,7 +149,7 @@ $("serviceList").addEventListener("change", async event => {
  };
  const revert = () => {
    if (checkbox) input.checked = service[property];
-   else input.value = service[property];
+   else input.value = service[property] ?? "";
  };
  if (!input.checkValidity()) {
    report("Ingresá un valor válido para " + service.name + ".", true);
@@ -170,6 +173,7 @@ $("serviceForm").onsubmit = async event => {
    check(await db.from("servicios").insert({
      nombre: fields.get("name").trim(),
      precio_base: Number(fields.get("price")),
+     precio_combo: fields.get("comboPrice") === "" ? null : Number(fields.get("comboPrice")),
      horas_incluidas: Number(fields.get("hours")),
      precio_hora_extra: Number(fields.get("extra")),
      cantidad_disponible: Number(fields.get("stock")),
@@ -298,6 +302,7 @@ function openBooking(id){
  loadBookingLocalities(b?.location);
  $("bookingDetails").open = false;
  $("openPayments").classList.toggle("hidden", !b);
+ activeQuote = undefined;
  renderChoices(b?.lines);updateQuote();$("bookingDialog").showModal();
  $("bookingDialog").querySelector(".booking-main").scrollTop = 0;
 }
@@ -368,30 +373,106 @@ paymentForm.onsubmit = async event => {
    $("savePayment").disabled = false;
  }
 };
-let quoteSeq=0;
-function updateQuote(){
- const f=$("bookingForm"),old=bookings.find(b=>b.id===editingId),items=chosen(),hours=+f.elements.duration.value||3,base=items.reduce((sum,id)=>{const prev=old?.lines.find(l=>l.servicio_id===id),x=services.find(s=>s.id===id);return sum+(prev&&old.duration===hours?Number(prev.precio_unitario):x.price+Math.max(0,hours-x.hours)*x.extra)*(quantityInput(id).valueAsNumber||0)},0),total=Math.max(0,base+(+f.elements.transport.value||0)-(+f.elements.discount.value||0)),paid=+f.elements.paid.value||0;
- $("quoteTotal").textContent=money(total);$("quoteBalance").textContent=money(Math.max(0,total-paid));
+let quoteSeq = 0;
+let activeQuote;
+let displayedQuote;
+
+function bookingLines(items, hours) {
+ const old = bookings.find(booking => booking.id === editingId);
+ return items.map(id => {
+   const service = services.find(item => item.id === id);
+   const previous = old?.lines.find(line => line.servicio_id === id);
+   const price = previous && old.duration === hours
+     ? Number(previous.precio_unitario)
+     : service.price + Math.max(0, hours - service.hours) * service.extra;
+   return {servicio_id: id, cantidad: quantityInput(id).valueAsNumber, precio_unitario: price};
+ });
+}
+
+function renderQuote(fields, quote) {
+ const total = Math.max(0, Number(quote.subtotal) + Number(fields.transport.value) - Number(fields.discount.value));
+ const paid = Number(fields.paid.value);
+ const savings = Number(quote.descuento_combo);
+ $("quoteTotal").textContent = money(total);
+ $("quoteBalance").textContent = money(Math.max(0, total - paid));
  $("quotePaid").textContent = money(paid);
  $("quotePaidRow").classList.toggle("hidden", paid <= 0);
- const date=f.elements.date.value,time=f.elements.time.value,dur=+f.elements.duration.value||3;
- const seq=++quoteSeq; $("availabilityMessage").textContent="Consultando disponibilidad…";
- if(!date||!time||!items.length){$("availabilityMessage").textContent="Seleccioná fecha, horario y servicios.";return;}
- if (items.some(id => !quantityInput(id).validity.valid)) {
-   $("availabilityMessage").textContent = "Ingresá una cantidad válida para cada servicio seleccionado.";
+ $("quoteCombo").textContent = "−" + money(savings);
+ $("quoteComboRow").classList.toggle("hidden", savings <= 0);
+}
+
+function updateQuote() {
+ const fields = $("bookingForm").elements;
+ const items = chosen();
+ const hours = fields.duration.valueAsNumber;
+ const seq = ++quoteSeq;
+ const availability = $("availabilityMessage");
+ const priceStatus = $("quoteStatus");
+ const saveButton = $("saveBooking");
+ displayedQuote = undefined;
+ priceStatus.textContent = "";
+ $("retryQuote").classList.add("hidden");
+ availability.textContent = "Seleccioná fecha, horario y servicios.";
+ saveButton.disabled = false;
+ if (!items.length || !fields.duration.validity.valid || items.some(id => !quantityInput(id).validity.valid)) {
+   renderQuote(fields, {subtotal: 0, descuento_combo: 0});
+   if (items.length) availability.textContent = "Revisá las horas y las cantidades.";
    return;
  }
- const quantities = items.map(id => quantityInput(id).valueAsNumber);
- Promise.all(items.map(id=>db.rpc("disponibilidad",{p_servicio_id:id,p_fecha:date,p_hora:time,p_duracion:dur,p_reserva_id:editingId}))).then(results=>{if(seq!==quoteSeq)return;$("availabilityMessage").textContent=results.some(r=>r.error)?"No se pudo comprobar disponibilidad":results.some((r,index)=>r.data<quantities[index])?"Hay servicios sin disponibilidad":"Servicios disponibles según la consulta";});
+
+ const lines = bookingLines(items, hours);
+ const params = {p_servicios: lines, p_duracion: hours, p_reserva_id: editingId};
+ const key = JSON.stringify(params);
+ if (activeQuote?.key !== key) {
+   activeQuote = {key, result: db.rpc("cotizar_combos", params).then(check)};
+ }
+ $("quoteComboRow").classList.add("hidden");
+ $("quoteTotal").textContent = "Calculando…";
+ $("quoteBalance").textContent = "—";
+ saveButton.disabled = true;
+ activeQuote.result.then(quote => {
+   if (seq !== quoteSeq) return;
+   displayedQuote = quote;
+   renderQuote(fields, quote);
+   saveButton.disabled = false;
+ }).catch(() => {
+   if (seq !== quoteSeq) return;
+   activeQuote = undefined;
+   $("quoteTotal").textContent = "—";
+   priceStatus.textContent = "No se pudo calcular el precio. Volvé a intentar.";
+   $("retryQuote").classList.remove("hidden");
+ });
+
+ const date = fields.date.value;
+ const time = fields.time.value;
+ if (!date || !time) return;
+ availability.textContent = "Consultando disponibilidad…";
+ Promise.all(lines.map(line => db.rpc("disponibilidad", {
+   p_servicio_id: line.servicio_id, p_fecha: date, p_hora: time,
+   p_duracion: hours, p_reserva_id: editingId,
+ }))).then(results => {
+   if (seq !== quoteSeq) return;
+   availability.textContent = results.some(result => result.error) ? "No se pudo comprobar disponibilidad"
+     : results.some((result, index) => result.data < lines[index].cantidad) ? "Hay servicios sin disponibilidad"
+     : "Servicios disponibles según la consulta";
+ });
 }
+$("retryQuote").onclick = updateQuote;
 function timeOverlap(t1,d1,t2,d2){const min=t=>{let [h,m]=t.split(":").map(Number);return h*60+m};let a=min(t1),b=min(t2);return a<b+d2*60&&b<a+d1*60}
 ["duration","discount","transport","paid","date","time"].forEach(n=>$("bookingForm").elements[n].addEventListener("input",updateQuote));
 $("bookingForm").onsubmit=e=>{
  e.preventDefault();const f=e.target.elements,items=chosen();if(!items.length)return alert("Seleccioná servicios");
- const old=bookings.find(b=>b.id===editingId);
+ if (!displayedQuote) return alert("Esperá a que se calcule el precio.");
  const data={cliente:f.client.value,telefono:f.phone.value,cumpleanero:f.birthdayName.value,edad:f.age.value,fecha:f.date.value,hora_inicio:f.time.value,duracion:+f.duration.value,estado:f.status.value,localidad:f.location.value,direccion:f.venue.value,descuento:+f.discount.value,traslado:+f.transport.value,observaciones:f.notes.value};
- const lines=items.map(id=>{const x=services.find(s=>s.id===id);const prev=old?.lines.find(l=>l.servicio_id===id);return {servicio_id:id,cantidad:quantityInput(id).valueAsNumber,precio_unitario:prev&&old.duration===data.duracion?prev.precio_unitario:x.price+Math.max(0,data.duracion-x.hours)*x.extra}});
- mutate(async()=>{check(await db.rpc("guardar_reserva",{p_datos:data,p_servicios:lines,p_id:editingId}));$("bookingDialog").close();calendarDate=new Date(data.fecha+"T12:00:00");calendarDate.setDate(1);renderCalendar()});
+ data.aplicar_combos = true;
+ data.subtotal_cotizado = displayedQuote.subtotal;
+ const lines = bookingLines(items, data.duracion);
+ const id = editingId;
+ mutate(async()=>{check(await db.rpc("guardar_reserva",{p_datos:data,p_servicios:lines,p_id:id}));$("bookingDialog").close();calendarDate=new Date(data.fecha+"T12:00:00");calendarDate.setDate(1);renderCalendar()}, message => {
+   activeQuote = undefined;
+   updateQuote();
+   alert(message);
+ });
 };
 function renderStats(){
  const confirmed=bookings.filter(b=>b.status==="Reserva"),received=bookings.reduce((s,b)=>s+(b.paid||0),0),value=confirmed.reduce((s,b)=>s+b.total,0),conversion=bookings.length?Math.round(confirmed.length/bookings.length*100):0;
@@ -423,7 +504,7 @@ function refresh() {
    if (!authorized || version !== sessionVersion) return;
    services = serviceRows.map(s => ({
      id: s.id, name: s.nombre, price: +s.precio_base, hours: +s.horas_incluidas,
-     extra: +s.precio_hora_extra, active: s.activo, stock: s.cantidad_disponible,
+     extra: +s.precio_hora_extra, comboPrice: s.precio_combo == null ? null : Number(s.precio_combo), active: s.activo, stock: s.cantidad_disponible,
    }));
    payments = paymentRows;
    localities = localityRows;
