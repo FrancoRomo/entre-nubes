@@ -369,6 +369,7 @@ function renderPaymentSummary(booking) {
    .sort((a,b) => b.fecha_pago.localeCompare(a.fecha_pago) || b.id.localeCompare(a.id));
  booking.paid = rows.reduce((sum, payment) => sum + Number(payment.monto), 0);
  $("paymentClient").textContent = booking.client;
+ $("paymentNotice").classList.toggle("hidden", booking.status !== "Consulta");
  $("paymentReceived").textContent = money(booking.paid);
  $("paymentBalance").textContent = money(Math.max(0, booking.total - booking.paid));
  $("bookingForm").elements.paid.value = booking.paid;
@@ -394,6 +395,7 @@ paymentDialog.addEventListener("close", () => {
 paymentForm.onsubmit = async event => {
  event.preventDefault();
  const bookingId = editingId;
+ const startedAsConsultation = bookings.find(booking => booking.id === bookingId)?.status === "Consulta";
  const fields = new FormData(paymentForm);
  const values = {
    reserva_id: bookingId,
@@ -407,18 +409,21 @@ paymentForm.onsubmit = async event => {
  const id = paymentAttempt.id;
  $("savePayment").disabled = true;
  try {
-   await mutate(async () => {
+   const registered = await mutate(async () => {
      const result = await db.from("pagos").upsert({id, ...values}, {onConflict: "id", ignoreDuplicates: true})
        .select("id,reserva_id,monto,fecha_pago,metodo,observaciones").maybeSingle();
      const saved = check(result) ?? check(await db.from("pagos").select("id,reserva_id,monto,fecha_pago,metodo,observaciones").eq("id", id).single());
      if (!payments.some(payment => payment.id === id)) payments.push(saved);
-     const booking = bookings.find(item => item.id === bookingId);
-     if (booking && paymentDialog.open) renderPaymentSummary(booking);
-     paymentForm.reset();
-     paymentForm.elements.paymentDate.value = iso(new Date());
-     paymentAttempt = undefined;
-     configFeedback("paymentFeedback", "Cobro registrado.");
    }, message => configFeedback("paymentFeedback", message, true));
+   if (!registered || editingId !== bookingId) return;
+   const booking = bookings.find(item => item.id === bookingId);
+   const confirmed = startedAsConsultation && booking?.status === "Reserva";
+   if (confirmed && $("bookingDialog").open) $("bookingForm").elements.status.value = "Reserva";
+   if (paymentDialog.open && booking) renderPaymentSummary(booking);
+   paymentForm.reset();
+   paymentForm.elements.paymentDate.value = iso(new Date());
+   paymentAttempt = undefined;
+   configFeedback("paymentFeedback", confirmed ? "Cobro registrado. Consulta confirmada como reserva." : "Cobro registrado.");
  } finally {
    $("savePayment").disabled = false;
  }

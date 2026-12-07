@@ -1,4 +1,4 @@
-Entre Nubes v0.10
+Entre Nubes v0.11
 
 App publicada: https://francoromo.github.io/entre-nubes/
 El ingreso requiere una cuenta de Supabase Auth con perfil activo en usuarios.
@@ -15,6 +15,7 @@ Reservas y cobros
 - En Configuración, ajustá el precio, el stock y los minutos entre eventos. La base rechaza cambios que excedan la capacidad de reservas confirmadas.
 - En Configuración > Localidades, agregá destinos, actualizá el costo de traslado o quitá destinos del catálogo. Volver a agregar una localidad quitada la reactiva. Al elegir una localidad en una reserva, se propone su tarifa vigente. La tarifa de una reserva existente se conserva al abrirla.
 - Guardá la reserva antes de registrar un cobro. Al volver a abrirla, Ver y registrar cobros muestra el historial, el importe recibido y el saldo.
+- Registrar un cobro confirma una consulta como reserva. Si falta el horario o se agotó la disponibilidad, la consulta permanece abierta y el cobro no se registra.
 - Las reservas confirmadas muestran Pendiente sin cobros, Señado con un cobro parcial o Pagado con el saldo cubierto. A partir del día siguiente a la fecha del evento pasan a En deuda si queda saldo o a Completado si está cubierto. Se usa la fecha de Córdoba, Argentina.
 - Cancelar conserva el registro. Borrar lo elimina definitivamente junto con sus servicios y cobros asociados.
 - La app requiere conexión para iniciar sesión, sincronizar y guardar los cambios.
