@@ -17,6 +17,13 @@ const money = value => currency.format(Number(value) || 0);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const dateLabel=s=>s?new Date(s+"T12:00:00").toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit",year:"numeric"}):"";
+const businessDate = new Intl.DateTimeFormat("es-AR", {
+ timeZone: "America/Argentina/Cordoba", year: "numeric", month: "2-digit", day: "2-digit",
+});
+function todayAtBusiness() {
+ const parts = Object.fromEntries(businessDate.formatToParts(new Date()).map(({type, value}) => [type, value]));
+ return [parts.year, parts.month, parts.day].join("-");
+}
 $("todayLabel").textContent=new Date().toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long"}).toUpperCase();
 $("connectionStatus").innerHTML=`<span class="dot"></span><span>${hasCloud?"Sin conectar":"Modo de prueba · datos en este dispositivo"}</span>`;
 function switchSection(section){
@@ -39,7 +46,8 @@ function renderCalendar(){
  const days=new Date(y,m+1,0).getDate(),prevDays=new Date(y,m,0).getDate();
  $("calendarMonthTitle").textContent=calendarDate.toLocaleDateString("es-AR",{month:"long",year:"numeric"});
  const cells=[];
- for(let i=0;i<42;i++){
+ const cellCount = Math.ceil((offset + days) / 7) * 7;
+ for(let i=0;i<cellCount;i++){
   let d,monthOffset=0;
   if(i<offset){d=prevDays-offset+i+1;monthOffset=-1}
   else if(i>=offset+days){d=i-offset-days+1;monthOffset=1}
@@ -53,15 +61,49 @@ function renderCalendar(){
  document.querySelectorAll("[data-calendar-edit]").forEach(x=>x.onclick=()=>openBooking(x.dataset.calendarEdit));
 }
 function modelName(ids=[]){return (ids||[]).map(id=>services.find(s=>s.id===id)?.name||id).join(" + ")||"Sin modelo"}
+function paymentStatus(booking, today) {
+ if (booking.status !== "Reserva") return "";
+ const paid = Math.round(booking.paid * 100);
+ const total = Math.round(booking.total * 100);
+ const balance = total - paid;
+ if (booking.date < today) return balance > 0 ? "En deuda" : "Completado";
+ if (balance <= 0) return "Pagado";
+ return paid > 0 ? "Señado" : "Pendiente";
+}
 function renderTable(){
  const q=$("searchInput").value.toLowerCase(),filter=$("statusFilter").value;
+ const today = todayAtBusiness();
  const rows=bookings.filter(b=>(filter==="todos"||b.status===filter)&&[b.client,b.birthdayName,b.phone,b.location,b.venue].join(" ").toLowerCase().includes(q)).sort(chronological);
  $("bookingCount").textContent=`${rows.length} registros`;
- $("bookingTableBody").innerHTML=rows.length?rows.map(b=>`<tr data-booking="${esc(b.id)}">
- <td class="model-cell">${esc(modelName(b.items))}</td><td>${dateLabel(b.date)}</td><td><button type="button" class="client-edit" data-edit="${esc(b.id)}">${esc(b.client)} ✎</button><small>${esc(b.birthdayName||"")}${b.age?" · "+b.age+" años":""}</small></td><td>${esc(b.phone)}</td><td>${b.duration||3}</td><td>${esc(b.time)}</td><td>${esc(b.location)}</td><td>${esc(b.venue)}</td><td>${money(b.paid)}</td><td><b>${money(b.total)}</b></td><td>${money(b.discount)}</td><td><b>${money(Math.max(0,b.total-b.paid))}</b></td><td><span class="status ${b.status}">${b.status}</span></td><td class="notes-cell">${esc(b.notes)}</td><td><div class="row-actions"><button class="tiny-button" data-edit="${b.id}">Editar</button><button class="tiny-button" data-delete="${b.id}">×</button></div></td></tr>`).join(""):`<tr><td colspan="15" class="empty">Todavía no hay registros. Tocá “Nueva reserva” para cargar el primero.</td></tr>`;
+ $("bookingTableBody").innerHTML = rows.length ? rows.map(b => {
+   const payment = paymentStatus(b, today);
+   return `<tr data-booking="${esc(b.id)}">
+     <td class="model-cell">${esc(modelName(b.items))}</td><td>${dateLabel(b.date)}</td>
+     <td><button type="button" class="client-edit" data-edit="${esc(b.id)}">${esc(b.client)} ✎</button><small>${esc(b.birthdayName || "")}${b.age ? " · " + b.age + " años" : ""}</small></td>
+     <td>${esc(b.phone)}</td><td>${b.duration || 3}</td><td>${esc(b.time)}</td><td>${esc(b.location)}</td><td>${esc(b.venue)}</td>
+     <td>${money(b.paid)}</td><td><b>${money(b.total)}</b></td><td>${money(b.discount)}</td>
+     <td><b>${money(Math.max(0,b.total-b.paid))}</b></td>
+     <td><div class="booking-statuses"><span class="status ${esc(b.status)}">${esc(b.status)}</span>${payment ? `<span class="status payment-status" data-payment-status="${payment}">${payment}</span>` : ""}</div></td>
+     <td class="notes-cell">${esc(b.notes)}</td>
+     <td><div class="row-actions">
+       <button type="button" class="tiny-button" data-edit="${esc(b.id)}">Editar</button>
+       ${b.status !== "Cancelada" ? `<button type="button" class="tiny-button" data-cancel="${esc(b.id)}">Cancelar</button>` : ""}
+       <button type="button" class="tiny-button delete-booking" data-delete="${esc(b.id)}">Borrar</button>
+     </div></td>
+   </tr>`;
+ }).join("") : `<tr><td colspan="15" class="empty">Todavía no hay registros. Tocá “Nueva reserva” para cargar el primero.</td></tr>`;
  document.querySelectorAll("[data-booking]").forEach(x=>x.onclick=e=>{if(!e.target.closest("button"))openBooking(x.dataset.booking)});
  document.querySelectorAll("[data-edit]").forEach(x=>x.onclick=()=>openBooking(x.dataset.edit));
- document.querySelectorAll("[data-delete]").forEach(x=>x.onclick=()=>{if(confirm("¿Cancelar este registro?")){mutate(async()=>check(await db.from("reservas").update({estado:"Cancelada"}).eq("id",x.dataset.delete)))}});
+ document.querySelectorAll("[data-cancel]").forEach(button => button.onclick = () => {
+   if (confirm("¿Cancelar este registro?")) {
+     mutate(async () => check(await db.from("reservas").update({estado: "Cancelada"}).eq("id", button.dataset.cancel).select("id").single()));
+   }
+ });
+ document.querySelectorAll("[data-delete]").forEach(button => button.onclick = () => {
+   const booking = bookings.find(item => item.id === button.dataset.delete);
+   if (!booking || !confirm("¿Borrar definitivamente el registro de " + booking.client + "? También se borrarán sus servicios y cobros asociados.")) return;
+   mutate(async () => check(await db.from("reservas").delete().eq("id", booking.id).select("id").single()));
+ });
 }
 $("searchInput").oninput=renderTable;$("statusFilter").onchange=renderTable;
 function renderServices(){
