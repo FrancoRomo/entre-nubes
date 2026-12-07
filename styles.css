@@ -99,6 +99,10 @@ body {
 .payment-status[data-payment-status="Completado"] { background: #e5f1e9; color: #315e42; }
 .payment-status[data-payment-status="En deuda"] { background: #fce7e5; color: #8b2c22; }
 .delete-booking { color: #96392f; }
+.booking-scope { display: inline-flex; gap: 4px; }
+.booking-scope .tiny-button { min-height: 36px; }
+.booking-scope .tiny-button[aria-pressed="true"] { background: #e9c9dc; color: #5a3450; }
+.booking-scope .tiny-button:focus-visible { outline: 2px solid #9e6e8b; outline-offset: 2px; }
 
 .locality-panel { margin-top: 16px; }
 .locality-form, .locality-row {
@@ -169,6 +173,7 @@ body {
 }
 
 @media (max-width: 760px) {
+  .booking-scope .tiny-button { min-height: 44px; flex: 1; }
   .topbar { height: auto; min-height: 74px; padding: 9px 0; gap: 8px; flex-wrap: wrap; }
   .brand { gap: 8px; }
   .topbar .connection { order: 1; width: 100%; }

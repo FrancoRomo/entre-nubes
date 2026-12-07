@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=12">
+  <link rel="stylesheet" href="./styles.css?v=13">
 </head>
 <body>
   <section id="loginPanel" class="panel" style="max-width:420px;margin:8vh auto;padding:24px"><h1>☁ Entre Nubes</h1><p>Ingresá con tu cuenta autorizada.</p><form id="loginForm" class="stack"><label>Correo<input name="email" type="email" required autocomplete="username"></label><label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Ingresar</button></form><p id="loginError" role="alert"></p></section><div class="app-shell hidden" id="appShell">
@@ -51,8 +51,12 @@
         </div>
 
         <div class="table-panel panel">
-          <div class="panel-heading"><div><h2>Reservas</h2><p>Tocá un registro para editarlo · ordenado por fecha y hora</p></div><span class="muted" id="bookingCount">0 registros</span></div>
+          <div class="panel-heading"><div><h2 id="bookingListTitle">Reservas del mes</h2><p>Tocá un registro para editarlo · ordenado por fecha y hora</p></div><span class="muted" id="bookingCount">0 registros</span></div>
           <div class="toolbar compact-toolbar">
+            <div id="bookingScope" class="booking-scope" role="group" aria-label="Período del listado">
+              <button class="tiny-button" type="button" data-booking-scope="month" aria-pressed="true">Mes visible</button>
+              <button class="tiny-button" type="button" data-booking-scope="all" aria-pressed="false">Todos</button>
+            </div>
             <select id="statusFilter" aria-label="Filtrar por estado"><option value="todos">Todos los estados</option><option value="Consulta">Consultas</option><option value="Reserva">Reservas</option><option value="Cancelada">Canceladas</option></select>
           </div>
           <div class="table-scroll">
@@ -208,6 +212,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=12"></script>
+  <script src="./app.js?v=13"></script>
 </body>
 </html>
