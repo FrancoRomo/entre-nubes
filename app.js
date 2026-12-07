@@ -2,7 +2,7 @@
 const supabaseConfig={url:"https://vzgj arrojogvdmcivxzx.supabase.co".replace(" ",""),key:"sb_publishable_LdlKF3QE3NHWjHvWECishA_ELYlFe99"};
 const db=window.supabase?.createClient(supabaseConfig.url,supabaseConfig.key);
 const hasCloud=!!db;
-let services=[],bookings=[],payments=[],editingId=null,authorized=false;
+let services=[],bookings=[],payments=[],localities=[],editingId=null,authorized=false;
 const marginKey = "minutos_entre_eventos";
 let marginMinutes = 60;
 let refreshTask;
@@ -39,7 +39,7 @@ $("prevMonth").onclick=()=>{calendarDate.setMonth(calendarDate.getMonth()-1);ren
 $("nextMonth").onclick=()=>{calendarDate.setMonth(calendarDate.getMonth()+1);renderCalendar()};
 $("todayMonth").onclick=()=>{calendarDate=new Date();calendarDate.setDate(1);renderCalendar()};
 $("closeDialog").onclick=$("cancelDialog").onclick=()=> $("bookingDialog").close();
-function render(){save();renderCalendar();renderTable();renderServices();renderStats()}
+function render(){save();renderCalendar();renderTable();renderServices();renderLocalities();renderStats()}
 function chronological(a,b){return a.date.localeCompare(b.date)||(a.time||"99:99").localeCompare(b.time||"99:99")||a.id.localeCompare(b.id)}
 function renderCalendar(){
  const y=calendarDate.getFullYear(),m=calendarDate.getMonth(),first=new Date(y,m,1),offset=(first.getDay()+6)%7;
@@ -192,6 +192,87 @@ $("marginForm").onsubmit = async event => {
  marginInput.value = marginMinutes;
  if (saved) configFeedback("marginFeedback", "Margen guardado.");
 };
+
+function renderLocalities() {
+ const list = $("localityList");
+ if (authorized && list.contains(document.activeElement) && document.activeElement.matches("input")) return;
+ list.innerHTML = localities.filter(place => place.activo).map(place => `
+   <form class="locality-row" data-locality="${esc(place.id)}">
+     <strong>${esc(place.nombre)}</strong>
+     <label>Traslado (ARS)<input type="number" name="cost" inputmode="decimal" min="0" max="9999999999.99" step="0.01" value="${place.costo_traslado}" required aria-label="Traslado a ${esc(place.nombre)}"></label>
+     <button class="secondary-button" type="submit">Guardar</button>
+     <button class="tiny-button" type="button" data-remove-locality>Quitar</button>
+   </form>`).join("") || '<p class="empty">Todavía no hay localidades activas.</p>';
+}
+
+const localityError = message => configFeedback("localityFeedback", message, true);
+async function updateLocality(id, fields, message) {
+ const saved = await mutate(async () => {
+   check(await db.from("localidades").update(fields).eq("id", id).select("id").single());
+ }, localityError);
+ if (saved) configFeedback("localityFeedback", message);
+}
+
+$("localityList").onsubmit = event => {
+ event.preventDefault();
+ const form = event.target;
+ updateLocality(form.dataset.locality, {costo_traslado: form.elements.cost.valueAsNumber}, "Traslado actualizado.");
+};
+
+$("localityList").onclick = event => {
+ const button = event.target.closest("[data-remove-locality]");
+ if (!button) return;
+ updateLocality(button.closest("[data-locality]").dataset.locality, {activo: false}, "Localidad quitada del catálogo.");
+};
+
+$("localityForm").onsubmit = async event => {
+ event.preventDefault();
+ const form = event.target;
+ const nombre = form.elements.localityName.value.trim();
+ const costo_traslado = form.elements.localityCost.valueAsNumber;
+ if (!nombre) {
+   localityError("Ingresá el nombre de la localidad.");
+   return;
+ }
+ const current = localities.find(place => place.nombre.localeCompare(nombre, "es-AR", {sensitivity: "base"}) === 0);
+ if (current?.activo) {
+   localityError("Esa localidad ya está en el catálogo.");
+   return;
+ }
+ const saved = await mutate(async () => {
+   const result = current
+     ? await db.from("localidades").update({costo_traslado, activo: true}).eq("id", current.id).select("id").single()
+     : await db.from("localidades").insert({nombre, costo_traslado});
+   check(result);
+ }, localityError);
+ if (saved) {
+   form.reset();
+   configFeedback("localityFeedback", "Localidad agregada.");
+ }
+};
+
+const bookingLocality = $("bookingLocality");
+const manualLocality = "otra";
+function loadBookingLocalities(location) {
+ const offered = localities.filter(place => place.activo);
+ bookingLocality.replaceChildren(
+   new Option("Elegí localidad", ""),
+   ...offered.map(place => new Option(place.nombre, place.id)),
+   new Option("Otra localidad", manualLocality)
+ );
+ const savedPlace = offered.find(place => place.nombre === location);
+ bookingLocality.value = savedPlace?.id ?? (location ? manualLocality : "");
+ $("otherLocality").classList.toggle("hidden", bookingLocality.value !== manualLocality);
+}
+
+bookingLocality.onchange = () => {
+ const fields = $("bookingForm").elements;
+ const place = localities.find(item => item.id === bookingLocality.value);
+ $("otherLocality").classList.toggle("hidden", bookingLocality.value !== manualLocality);
+ fields.location.value = place?.nombre ?? "";
+ fields.transport.value = place?.costo_traslado ?? 0;
+ updateQuote();
+};
 function renderChoices(lines = []) {
  const selected = new Map(lines.map(line => [line.servicio_id, line.cantidad]));
  $("serviceChoices").innerHTML = services.filter(service => service.active || selected.has(service.id)).map(service => {
@@ -214,9 +295,15 @@ function openBooking(id){
  if($("bookingDialog").open)return;
  editingId=id||null;const b=bookings.find(x=>x.id===id),f=$("bookingForm");f.reset();$("bookingModalTitle").textContent=b?"Editar registro":"Nueva reserva";
  for(const k of ["id","client","phone","birthdayName","age","date","time","duration","status","location","venue","discount","transport","paid","notes"])f.elements[k].value=b?.[k]??({time:"16:00",duration:3,status:"Consulta",discount:0,transport:0,paid:0}[k]??"");
+ loadBookingLocalities(b?.location);
+ $("bookingDetails").open = false;
  $("openPayments").classList.toggle("hidden", !b);
  renderChoices(b?.lines);updateQuote();$("bookingDialog").showModal();
+ $("bookingDialog").querySelector(".booking-main").scrollTop = 0;
 }
+$("bookingForm").addEventListener("invalid", event => {
+ if ($("bookingDetails").contains(event.target)) $("bookingDetails").open = true;
+}, true);
 
 const paymentDialog = $("paymentDialog");
 const paymentForm = $("paymentForm");
@@ -285,6 +372,8 @@ let quoteSeq=0;
 function updateQuote(){
  const f=$("bookingForm"),old=bookings.find(b=>b.id===editingId),items=chosen(),hours=+f.elements.duration.value||3,base=items.reduce((sum,id)=>{const prev=old?.lines.find(l=>l.servicio_id===id),x=services.find(s=>s.id===id);return sum+(prev&&old.duration===hours?Number(prev.precio_unitario):x.price+Math.max(0,hours-x.hours)*x.extra)*(quantityInput(id).valueAsNumber||0)},0),total=Math.max(0,base+(+f.elements.transport.value||0)-(+f.elements.discount.value||0)),paid=+f.elements.paid.value||0;
  $("quoteTotal").textContent=money(total);$("quoteBalance").textContent=money(Math.max(0,total-paid));
+ $("quotePaid").textContent = money(paid);
+ $("quotePaidRow").classList.toggle("hidden", paid <= 0);
  const date=f.elements.date.value,time=f.elements.time.value,dur=+f.elements.duration.value||3;
  const seq=++quoteSeq; $("availabilityMessage").textContent="Consultando disponibilidad…";
  if(!date||!time||!items.length){$("availabilityMessage").textContent="Seleccioná fecha, horario y servicios.";return;}
@@ -319,22 +408,25 @@ function refresh() {
  if (refreshTask) return refreshTask;
  const version = sessionVersion;
  refreshTask = (async () => {
-   const [serviceResult, bookingResult, paymentResult, configResult] = await Promise.all([
+   const [serviceResult, bookingResult, paymentResult, configResult, localityResult] = await Promise.all([
      db.from("servicios").select("*"),
      db.from("reservas").select("*,reserva_servicios(*)"),
      db.from("pagos").select("*"),
      db.from("configuracion").select("valor").eq("clave", marginKey).maybeSingle(),
+     db.from("localidades").select("id,nombre,costo_traslado,activo").order("nombre"),
    ]);
    const serviceRows = check(serviceResult);
    const bookingRows = check(bookingResult);
    const paymentRows = check(paymentResult);
    const config = check(configResult);
+   const localityRows = check(localityResult);
    if (!authorized || version !== sessionVersion) return;
    services = serviceRows.map(s => ({
      id: s.id, name: s.nombre, price: +s.precio_base, hours: +s.horas_incluidas,
      extra: +s.precio_hora_extra, active: s.activo, stock: s.cantidad_disponible,
    }));
    payments = paymentRows;
+   localities = localityRows;
    const totals = new Map();
    payments.forEach(payment => totals.set(payment.reserva_id, (totals.get(payment.reserva_id) ?? 0) + Number(payment.monto)));
    bookings = bookingRows.map(r => ({
@@ -375,7 +467,7 @@ async function mutate(fn, onError = message => alert(message)) {
 }
 async function enter(session){authorized=false;if(!session)return;try{const profile=check(await db.from("usuarios").select("nombre,activo").eq("id",session.user.id).maybeSingle());if(!profile?.activo)throw Error("Cuenta no autorizada");authorized=true;await refresh();$("loginPanel").classList.add("hidden");$("appShell").classList.remove("hidden");}catch(e){authorized=false;$("loginError").textContent=e.message;await db.auth.signOut()}}
 $("loginForm").onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.target);const data=check(await db.auth.signInWithPassword({email:f.get("email"),password:f.get("password")}));e.target.reset();await enter(data.session)}catch(e){$("loginError").textContent=e.message}};
-$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];marginInput.value="";delete marginInput.dataset.dirty;paymentDialog.close();$("bookingDialog").close();render();$("appShell").classList.add("hidden");$("loginPanel").classList.remove("hidden");await db.auth.signOut()};
+$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];marginInput.value="";delete marginInput.dataset.dirty;paymentDialog.close();$("bookingDialog").close();render();$("appShell").classList.add("hidden");$("loginPanel").classList.remove("hidden");await db.auth.signOut()};
 function sync() {
  if (!writing) refresh().catch(() => { $("connectionStatus").textContent = "Sin sincronizar"; });
 }

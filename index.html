@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=7">
+  <link rel="stylesheet" href="./styles.css?v=8">
 </head>
 <body>
   <section id="loginPanel" class="panel" style="max-width:420px;margin:8vh auto;padding:24px"><h1>☁ Entre Nubes</h1><p>Ingresá con tu cuenta autorizada.</p><form id="loginForm" class="stack"><label>Correo<input name="email" type="email" required autocomplete="username"></label><label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Ingresar</button></form><p id="loginError" role="alert"></p></section><div class="app-shell hidden" id="appShell">
@@ -95,6 +95,16 @@
             </div>
           </div>
         </div>
+        <section class="panel locality-panel" aria-labelledby="localityTitle">
+          <div class="panel-heading"><h2 id="localityTitle">Localidades</h2></div>
+          <div id="localityList"></div>
+          <form id="localityForm" class="stack locality-form">
+            <label>Localidad<input name="localityName" required placeholder="Ej. Arroyito"></label>
+            <label>Traslado (ARS)<input name="localityCost" type="number" inputmode="decimal" min="0" max="9999999999.99" step="0.01" value="0" required></label>
+            <button class="primary-button" type="submit">Agregar localidad</button>
+          </form>
+          <p id="localityFeedback" class="form-feedback" role="status"></p>
+        </section>
         <div class="note">Los precios iniciales son de ejemplo y se pueden editar. Antes de usar la app con clientes, cargá y verificá tus tarifas reales.</div>
       </section>
 
@@ -110,29 +120,43 @@
     <footer>Entre Nubes <span>·</span> Tu negocio, más organizado</footer>
   </div>
 
-  <dialog id="bookingDialog" class="modal" aria-labelledby="bookingModalTitle">
+  <dialog id="bookingDialog" class="modal booking-modal" aria-labelledby="bookingModalTitle">
     <form id="bookingForm" method="dialog">
-      <div class="modal-heading"><div><p class="eyebrow">NUEVO REGISTRO</p><h2 id="bookingModalTitle">Nueva reserva</h2></div><button type="button" class="icon-button" id="closeDialog" aria-label="Cerrar">×</button></div>
+      <div class="modal-heading"><h2 id="bookingModalTitle">Nueva reserva</h2><button type="button" class="icon-button" id="closeDialog" aria-label="Cerrar">×</button></div>
       <input type="hidden" name="id">
-      <div class="form-grid">
-        <label>Cliente<input name="client" required placeholder="Nombre y apellido"></label>
-        <label>Teléfono<input name="phone" type="tel" placeholder="351…"></label>
-        <label>Cumpleañero/a<input name="birthdayName" placeholder="Nombre"></label>
-        <label>Edad<input name="age" type="number" min="0" max="99" placeholder="Ej. 5"></label>
-        <label>Fecha del evento<input name="date" type="date" required></label>
-        <label>Hora de inicio<input name="time" type="time" value="16:00" required></label>
-        <label>Duración (horas)<input name="duration" type="number" min="1" value="3" required></label>
-        <label>Estado<select name="status"><option>Consulta</option><option>Reserva</option><option>Cancelada</option></select></label>
-        <label>Lugar / localidad<input name="location" placeholder="Ej. Arroyito"></label>
-        <label>Dirección / salón<input name="venue" placeholder="Dirección del evento"></label>
-        <fieldset class="full"><legend>¿Qué quiere alquilar?</legend><div id="serviceChoices" class="service-choices"></div></fieldset>
-        <label>Traslado (ARS)<input name="transport" type="number" min="0" value="0"></label><label>Descuento (ARS)<input name="discount" type="number" min="0" value="0"></label>
-        <label>Pagos recibidos<input name="paid" readonly type="number" min="0" value="0"></label>
-        <label class="full">Observaciones<textarea name="notes" rows="2" placeholder="Detalles adicionales del alquiler"></textarea></label>
-      </div>
-      <div class="quote-box"><div><span>Precio calculado</span><strong id="quoteTotal">$0</strong></div><div><span>Saldo pendiente</span><strong id="quoteBalance">$0</strong></div><p id="availabilityMessage">Seleccioná fecha y servicios para comprobar disponibilidad.</p></div>
-      <div class="modal-actions">
+      <input type="hidden" name="paid" value="0">
+      <div class="booking-main">
+        <div class="form-grid booking-fields">
+          <label>Cliente<input name="client" required autocomplete="off"></label>
+          <label>Teléfono<input name="phone" type="tel" placeholder="351…"></label>
+          <label>Fecha<input name="date" type="date" required></label>
+          <label>Hora<input name="time" type="time" value="16:00" required></label>
+          <label>Horas<input name="duration" type="number" min="1" value="3" required></label>
+          <label>Estado<select name="status"><option>Consulta</option><option>Reserva</option><option>Cancelada</option></select></label>
+          <label>Localidad<select name="localityId" id="bookingLocality"></select></label>
+          <label>Traslado (ARS)<input name="transport" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label>
+          <label id="otherLocality" class="full hidden">Nombre de la localidad<input name="location"></label>
+          <fieldset class="full"><legend>Servicios</legend><div id="serviceChoices" class="service-choices"></div></fieldset>
+          <details id="bookingDetails" class="full booking-details">
+            <summary>Datos adicionales</summary>
+            <div class="form-grid booking-fields">
+              <label>Cumpleañero/a<input name="birthdayName"></label>
+              <label>Edad<input name="age" type="number" min="0" max="99"></label>
+              <label>Dirección / salón<input name="venue"></label>
+              <label>Descuento (ARS)<input name="discount" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label>
+              <label class="full">Observaciones<textarea name="notes" rows="2"></textarea></label>
+            </div>
+          </details>
+        </div>
+        <div class="quote-box">
+          <div><span>Total</span><strong id="quoteTotal">$0</strong></div>
+          <div><span>Saldo</span><strong id="quoteBalance">$0</strong></div>
+          <div id="quotePaidRow" class="hidden"><span>Cobrado</span><strong id="quotePaid">$0</strong></div>
+          <p id="availabilityMessage" aria-live="polite">Seleccioná fecha y servicios para comprobar disponibilidad.</p>
+        </div>
         <button type="button" class="secondary-button hidden" id="openPayments">Ver y registrar cobros</button>
+      </div>
+      <div class="modal-actions">
         <button type="button" class="secondary-button" id="cancelDialog">Cancelar</button>
         <button class="primary-button" type="submit">Guardar registro</button>
       </div>
@@ -161,6 +185,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=7"></script>
+  <script src="./app.js?v=8"></script>
 </body>
 </html>

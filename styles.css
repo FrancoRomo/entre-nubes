@@ -92,6 +92,70 @@ body {
 .payment-status[data-payment-status="En deuda"] { background: #fce7e5; color: #8b2c22; }
 .delete-booking { color: #96392f; }
 
+.locality-panel { margin-top: 16px; }
+.locality-form, .locality-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(105px, 135px) auto;
+  align-items: end;
+  gap: 8px;
+}
+.locality-row { grid-template-columns: minmax(0, 1fr) minmax(105px, 135px) auto auto; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.locality-row strong { align-self: center; overflow-wrap: anywhere; }
+.locality-row label { display: grid; gap: 4px; font-size: 12px; }
+.locality-row input { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.locality-row button { min-height: 40px; }
+.locality-panel .form-feedback { margin-top: 10px; }
+
+.booking-modal { overflow: hidden; width: min(640px, calc(100% - 20px)); }
+.booking-modal form {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  max-height: min(720px, calc(100vh - 24px));
+  max-height: min(720px, calc(100dvh - 24px));
+  overflow: hidden;
+}
+.booking-modal .modal-heading {
+  flex-shrink: 0;
+  padding: 8px 14px;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+.booking-main { min-height: 0; overflow: auto; padding: 10px 14px 12px; }
+.booking-modal .booking-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px 9px; }
+.booking-fields .full { grid-column: 1 / -1; }
+.booking-fields label { gap: 3px; }
+.booking-fields input, .booking-fields select, .booking-fields textarea {
+  min-width: 0;
+  min-height: 38px;
+  padding: 5px 8px;
+  font-size: 16px;
+}
+.booking-fields input[type="checkbox"] { min-height: 0; }
+.booking-fields textarea { width: 100%; border: 1px solid var(--line); border-radius: 9px; resize: vertical; }
+.booking-fields fieldset { margin: 0; padding: 5px 8px 8px; }
+.booking-fields .service-choices { gap: 4px; }
+.booking-fields .choice { min-height: 38px; padding: 3px 7px; }
+.booking-fields .choice label { min-height: 32px; }
+.booking-fields .choice-quantity:disabled { display: none; }
+.booking-details { border: 1px solid var(--line); border-radius: 9px; padding-inline: 8px; }
+.booking-details summary { padding-block: 8px; cursor: pointer; font-size: 13px; }
+.booking-details[open] { padding-bottom: 8px; }
+.booking-modal .quote-box { margin: 7px 0 0; padding: 7px 9px; display: flex; flex-wrap: wrap; gap: 5px 12px; }
+.booking-modal .quote-box > div { align-items: center; gap: 5px; margin: 0; }
+.booking-modal .quote-box p { flex-basis: 100%; margin: 0; }
+.booking-modal #openPayments { margin-top: 6px; }
+.booking-modal .modal-actions { flex-shrink: 0; margin: 0; border-top: 1px solid var(--line); padding: 7px 14px; }
+
+@media (max-width: 500px) {
+  .locality-form, .locality-row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .locality-row strong, .locality-form label:first-child { grid-column: 1 / -1; }
+  .locality-form button { grid-column: span 2; }
+  .locality-row input { font-size: 16px; }
+  .booking-modal .modal-heading, .booking-modal .modal-actions { padding-inline: 10px; }
+  .booking-main { padding-inline: 10px; }
+}
+
 @media (max-width: 760px) {
   .topbar { height: auto; min-height: 74px; padding: 9px 0; gap: 8px; flex-wrap: wrap; }
   .brand { gap: 8px; }
