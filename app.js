@@ -61,13 +61,20 @@ function renderCalendar(){
   else d=i-offset+1;
   const dt=new Date(y,m+monthOffset,d),key=iso(dt),events=bookings.filter(b=>b.date===key&&b.status==="Reserva").sort(chronological);
   const isToday=key===iso(new Date()),isCurrent=monthOffset===0;
-  const eventHTML=events.slice(0,3).map(b=>`<button type="button" class="calendar-event" data-calendar-edit="${esc(b.id)}" title="${esc(b.client)} · ${esc(modelName(b.items))}"><b>${esc(modelName(b.items))}</b><span>${esc(b.time)} · ${esc(b.client)}</span></button>`).join("");
+  const eventHTML=events.slice(0,3).map(b=>`<button type="button" class="calendar-event" data-calendar-edit="${esc(b.id)}" title="${esc(b.client)} · ${esc(modelName(b.items))}"><b>${modelMarkup(b)}</b><span>${esc(b.time)} · ${esc(b.client)}</span></button>`).join("");
   cells.push(`<div class="calendar-day ${isCurrent?"":"outside"} ${events.length?"occupied":""} ${isToday?"today":""}" data-date="${key}"><span class="day-number">${d}</span><div class="day-events">${eventHTML}${events.length>3?`<small>+${events.length-3} más</small>`:""}</div></div>`);
  }
  $("calendarGrid").innerHTML=cells.join("");
  document.querySelectorAll("[data-calendar-edit]").forEach(x=>x.onclick=()=>openBooking(x.dataset.calendarEdit));
 }
-function modelName(ids=[]){return (ids||[]).map(id=>services.find(s=>s.id===id)?.name||id).join(" + ")||"Sin modelo"}
+function serviceName(id) { return services.find(service => service.id === id)?.name || id; }
+function modelName(ids) { return (ids || []).map(serviceName).join(" + ") || "Sin modelo"; }
+function modelMarkup(booking) {
+ const personalized = new Set(booking.lines.filter(line => line.cantidad_personalizada > 0).map(line => line.servicio_id));
+ return booking.items.map(id => esc(serviceName(id)) + (personalized.has(id)
+   ? ' <span class="customization-badge" role="img" aria-label="Personalizado" title="Personalizado">✦</span>'
+   : "")).join(" + ") || "Sin modelo";
+}
 function paymentStatus(booking, today) {
  if (booking.status !== "Reserva") return "";
  const paid = Math.round(booking.paid * 100);
@@ -90,7 +97,7 @@ function renderTable(){
  $("bookingTableBody").innerHTML = rows.length ? rows.map(b => {
    const payment = paymentStatus(b, today);
    return `<tr data-booking="${esc(b.id)}">
-     <td class="model-cell">${esc(modelName(b.items))}</td><td>${dateLabel(b.date)}</td>
+     <td class="model-cell">${modelMarkup(b)}</td><td>${dateLabel(b.date)}</td>
      <td><button type="button" class="client-edit" data-edit="${esc(b.id)}">${esc(b.client)} ✎</button><small>${esc(b.birthdayName || "")}${b.age ? " · " + b.age + " años" : ""}</small></td>
      <td>${esc(b.phone)}</td><td>${b.duration || 3}</td><td>${esc(b.time)}</td><td>${esc(b.location)}</td><td>${esc(b.venue)}</td>
      <td>${money(b.paid)}</td><td><b>${money(b.total)}</b></td><td>${money(b.discount)}</td>
@@ -388,14 +395,18 @@ function renderChoices(lines = []) {
    const quantity = previous?.cantidad;
    const customized = previous?.cantidad_personalizada ?? 0;
    const fee = customized ? previous.precio_personalizacion : service.customPrice;
+   const canCustomize = service.customizable || customized;
    return `<div class="choice">
-     <label><input type="checkbox" name="items" value="${esc(service.id)}" ${quantity ? "checked" : ""}>${esc(service.name)} · ${money(service.price)}</label>
+     <div class="choice-controls">
+       <label><input type="checkbox" name="items" value="${esc(service.id)}" ${quantity ? "checked" : ""}>${esc(service.name)} · ${money(service.price)}</label>
+       ${canCustomize ? `
+         <label class="customization-icon-toggle hidden" id="customization-${esc(service.id)}" data-limit="${service.customizable ? "" : customized}" title="Personalizar · ${money(fee)} por unidad">
+           <input type="checkbox" id="customize-${esc(service.id)}" aria-label="Personalizar ${esc(service.name)}" ${customized ? "checked" : ""}>
+           <span class="customization-glyph" aria-hidden="true">✦</span>
+         </label>` : ""}
+     </div>
      <input aria-label="Unidades de ${esc(service.name)}" id="quantity-${esc(service.id)}" class="choice-quantity" type="number" inputmode="numeric" min="1" max="2147483647" step="1" required value="${quantity ?? 1}" ${quantity ? "" : "disabled"}>
-     ${service.customizable || customized ? `
-       <div class="choice-customization hidden" id="customization-${esc(service.id)}" data-limit="${service.customizable ? "" : customized}">
-         <label><input type="checkbox" id="customize-${esc(service.id)}" aria-label="Personalizar ${esc(service.name)}" ${customized ? "checked" : ""}>Personalizar · ${money(fee)} por unidad</label>
-         <input class="choice-quantity" type="number" inputmode="numeric" id="custom-quantity-${esc(service.id)}" aria-label="Unidades a personalizar de ${esc(service.name)}" min="1" step="1" value="${customized || 1}" required disabled>
-       </div>` : ""}
+     ${canCustomize ? `<input class="choice-quantity hidden" type="number" inputmode="numeric" id="custom-quantity-${esc(service.id)}" aria-label="Unidades a personalizar de ${esc(service.name)}" min="1" step="1" value="${customized || 1}" required disabled>` : ""}
    </div>`;
  }).join("");
  $("serviceChoices").querySelectorAll('[name="items"]').forEach(syncCustomizationChoice);
@@ -404,14 +415,14 @@ function quantityInput(id) { return $("quantity-" + id); }
 function customQuantityInput(id) { return $("custom-quantity-" + id); }
 function syncCustomizationChoice(checkbox) {
  const id = checkbox.value;
- const group = $("customization-" + id);
- if (!group) return;
+ const label = $("customization-" + id);
+ if (!label) return;
  const toggle = $("customize-" + id);
  const input = customQuantityInput(id);
  const units = quantityInput(id).valueAsNumber || 1;
- const limit = group.dataset.limit === "" ? units : Math.min(units, Number(group.dataset.limit));
+ const limit = label.dataset.limit === "" ? units : Math.min(units, Number(label.dataset.limit));
  const showQuantity = checkbox.checked && toggle.checked && limit > 1;
- group.classList.toggle("hidden", !checkbox.checked);
+ label.classList.toggle("hidden", !checkbox.checked);
  toggle.disabled = !checkbox.checked;
  input.max = limit;
  if (input.valueAsNumber > limit) input.value = limit;
