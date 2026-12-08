@@ -459,7 +459,10 @@ function renderPaymentSummary(booking) {
  $("bookingForm").elements.paid.value = booking.paid;
  $("paymentList").innerHTML = rows.map(payment => `<li class="payment-entry">
    <div><strong>${money(payment.monto)}</strong> · ${dateLabel(payment.fecha_pago)} · ${esc(payment.metodo)}${payment.observaciones ? " · " + esc(payment.observaciones) : ""}</div>
-   <button type="button" class="tiny-button" data-edit-payment="${esc(payment.id)}" aria-label="Editar cobro de ${money(payment.monto)} del ${dateLabel(payment.fecha_pago)}">Editar</button>
+   <div class="payment-entry-actions">
+     <button type="button" class="tiny-button" data-edit-payment="${esc(payment.id)}" aria-label="Editar cobro de ${money(payment.monto)} del ${dateLabel(payment.fecha_pago)}">Editar</button>
+     <button type="button" class="tiny-button" data-delete-payment="${esc(payment.id)}" aria-label="Borrar cobro de ${money(payment.monto)} del ${dateLabel(payment.fecha_pago)}">Borrar</button>
+   </div>
  </li>`).join("")
    || "<li>Todavía no hay cobros registrados.</li>";
 }
@@ -479,14 +482,47 @@ function setPaymentMode(payment = undefined) {
  configFeedback("paymentFeedback", "");
 }
 
-$("paymentList").onclick = event => {
- const button = event.target.closest("[data-edit-payment]");
- if (!button || $("savePayment").disabled) return;
- const payment = payments.find(item => item.id === button.dataset.editPayment && item.reserva_id === editingId);
- if (payment) {
-   setPaymentMode(payment);
-   paymentForm.elements.amount.focus();
+async function refreshPaymentHistory(bookingId) {
+ await refresh().catch(() => {});
+ const booking = bookings.find(item => item.id === bookingId);
+ if (paymentDialog.open && editingId === bookingId && booking) renderPaymentSummary(booking);
+}
+
+async function deletePayment(payment) {
+ if (!confirm("¿Borrar el cobro de " + money(payment.monto) + " del " + dateLabel(payment.fecha_pago) + "?")) return;
+ const submit = $("savePayment");
+ submit.disabled = true;
+ try {
+   const removed = await mutate(async () => {
+     const result = check(await db.from("pagos").delete()
+       .eq("id", payment.id).eq("reserva_id", payment.reserva_id)
+       .eq("monto", payment.monto).eq("fecha_pago", payment.fecha_pago)
+       .select("id").maybeSingle());
+     if (!result) {
+       await refreshPaymentHistory(payment.reserva_id);
+       throw new Error("El cobro cambió o ya fue borrado. Revisá el historial.");
+     }
+     payments = payments.filter(item => item.id !== payment.id);
+   }, message => configFeedback("paymentFeedback", message, true));
+   if (!removed || !paymentDialog.open || editingId !== payment.reserva_id) return;
+   if (editingPayment?.id === payment.id) setPaymentMode();
+   const booking = bookings.find(item => item.id === editingId);
+   if (booking) renderPaymentSummary(booking);
+   configFeedback("paymentFeedback", "Cobro borrado.");
+ } finally {
+   submit.disabled = false;
  }
+}
+
+$("paymentList").onclick = event => {
+ const button = event.target.closest("[data-edit-payment], [data-delete-payment]");
+ if (!button || $("savePayment").disabled) return;
+ const id = button.dataset.deletePayment ?? button.dataset.editPayment;
+ const payment = payments.find(item => item.id === id && item.reserva_id === editingId);
+ if (!payment) return;
+ if (button.dataset.deletePayment) { deletePayment(payment); return; }
+ setPaymentMode(payment);
+ paymentForm.elements.amount.focus();
 };
 $("cancelPaymentEdit").onclick = () => {
  if (!$("savePayment").disabled) setPaymentMode();
@@ -524,9 +560,7 @@ paymentForm.onsubmit = async event => {
          .eq("monto", previous.monto).eq("fecha_pago", previous.fecha_pago)
          .select(paymentColumns).maybeSingle());
        if (!saved) {
-         await refresh().catch(() => {});
-         const booking = bookings.find(item => item.id === bookingId);
-         if (paymentDialog.open && editingId === bookingId && booking) renderPaymentSummary(booking);
+         await refreshPaymentHistory(bookingId);
          throw new Error("El cobro cambió mientras lo editabas. Volvé a abrirlo.");
        }
      } else {
