@@ -71,9 +71,9 @@ function serviceName(id) { return services.find(service => service.id === id)?.n
 function modelName(ids) { return (ids || []).map(serviceName).join(" + ") || "Sin modelo"; }
 function modelMarkup(booking) {
  const personalized = new Set(booking.lines.filter(line => line.cantidad_personalizada > 0).map(line => line.servicio_id));
- return booking.items.map(id => esc(serviceName(id)) + (personalized.has(id)
+ return booking.items.map(id => `<span class="booking-service"><span class="booking-service-name">${esc(serviceName(id))}</span>${personalized.has(id)
    ? ' <span class="customization-badge" role="img" aria-label="Personalizado" title="Personalizado">✦</span>'
-   : "")).join(" + ") || "Sin modelo";
+   : ""}</span>`).join(" + ") || "Sin modelo";
 }
 function paymentStatus(booking, today) {
  if (booking.status !== "Reserva") return "";
