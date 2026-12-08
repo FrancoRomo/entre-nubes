@@ -4,7 +4,9 @@ const db=window.supabase?.createClient(supabaseConfig.url,supabaseConfig.key);
 const hasCloud=!!db;
 let services=[],bookings=[],payments=[],localities=[],editingId=null,authorized=false;
 const marginKey = "minutos_entre_eventos";
+const overlapKey = "bloquear_superposiciones";
 let marginMinutes = 60;
+let blockOverlaps = true;
 let refreshTask;
 let calendarDate=new Date();calendarDate.setDate(1);
 let showAllBookings = false;
@@ -153,6 +155,7 @@ function focusService(id) {
 }
 
 const marginInput = $("marginForm").elements.minutes;
+const overlapToggle = $("overlapToggle");
 function configFeedback(id, message, error = false) {
  const status = $(id);
  status.textContent = message;
@@ -279,6 +282,23 @@ $("marginForm").onsubmit = async event => {
  delete marginInput.dataset.dirty;
  marginInput.value = marginMinutes;
  if (saved) configFeedback("marginFeedback", "Margen guardado.");
+};
+
+overlapToggle.onchange = async () => {
+ const enabled = overlapToggle.checked;
+ overlapToggle.disabled = true;
+ try {
+   const saved = await mutate(async () => {
+     check(await db.from("configuracion").upsert(
+       {clave: overlapKey, valor: enabled}, {onConflict: "clave"}
+     ).select("valor").single());
+     blockOverlaps = enabled;
+   }, message => configFeedback("overlapFeedback", message, true));
+   if (saved) configFeedback("overlapFeedback", enabled ? "Bloqueo activado." : "Bloqueo desactivado.");
+ } finally {
+   overlapToggle.checked = blockOverlaps;
+   overlapToggle.disabled = false;
+ }
 };
 
 function renderLocalities() {
@@ -622,9 +642,22 @@ function updateQuote() {
    p_duracion: hours, p_reserva_id: editingId,
  }))).then(results => {
    if (seq !== quoteSeq) return;
-   availability.textContent = results.some(result => result.error) ? "No se pudo comprobar disponibilidad"
-     : results.some((result, index) => result.data < lines[index].cantidad) ? "Hay servicios sin disponibilidad"
-     : "Servicios disponibles según la consulta";
+   if (results.some(result => result.error)) {
+     availability.textContent = "No se pudo comprobar disponibilidad";
+     return;
+   }
+   const exceedsStock = lines.some(line => {
+     const service = services.find(item => item.id === line.servicio_id);
+     return !service?.active || line.cantidad > service.stock;
+   });
+   if (exceedsStock) {
+     availability.textContent = "Hay servicios sin stock suficiente para esta reserva.";
+   } else if (results.some((result, index) => result.data < lines[index].cantidad)) {
+     availability.textContent = blockOverlaps ? "Hay servicios sin disponibilidad"
+       : "Hay superposición. El bloqueo está desactivado.";
+   } else {
+     availability.textContent = "Servicios disponibles según la consulta";
+   }
  });
 }
 $("retryQuote").onclick = updateQuote;
@@ -663,7 +696,7 @@ function refresh() {
      db.from("servicios").select("*"),
      db.from("reservas").select("*,reserva_servicios(*)"),
      db.from("pagos").select("*"),
-     db.from("configuracion").select("valor").eq("clave", marginKey).maybeSingle(),
+     db.from("configuracion").select("clave,valor").in("clave", [marginKey, overlapKey]),
      db.from("localidades").select("id,nombre,costo_traslado,activo").order("nombre"),
    ]);
    const serviceRows = check(serviceResult);
@@ -689,7 +722,9 @@ function refresh() {
      total: +r.total, notes: r.observaciones, items: r.reserva_servicios.map(x => x.servicio_id),
      lines: r.reserva_servicios, paid: totals.get(r.id) ?? 0,
    }));
-   marginMinutes = Number(config?.valor ?? 60);
+   marginMinutes = Number(config.find(item => item.clave === marginKey)?.valor ?? 60);
+   blockOverlaps = config.find(item => item.clave === overlapKey)?.valor !== false;
+   overlapToggle.checked = blockOverlaps;
    if (!marginInput.dataset.dirty) marginInput.value = marginMinutes;
    render();
    $("connectionStatus").textContent = "Conectado a la nube";
