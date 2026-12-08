@@ -1,4 +1,4 @@
-Entre Nubes v0.14
+Entre Nubes v0.15
 
 App publicada: https://francoromo.github.io/entre-nubes/
 El ingreso requiere una cuenta de Supabase Auth con perfil activo en usuarios.
@@ -14,6 +14,7 @@ Reservas y cobros
 - Tocá un servicio del catálogo para editar su nombre, precio normal, precio en combo, horas incluidas, tarifa por hora extra, stock o disponibilidad. El precio en combo es opcional y se aplica cuando la reserva incluye dos servicios distintos. Las reservas guardadas conservan su cotización al cambiar únicamente la fecha, el traslado u otros datos.
 - En la ficha del servicio, activá Personalizable y fijá su costo por unidad. Al reservar, elegí cuántas unidades se personalizan. El costo se muestra separado del descuento por combo y la reserva conserva el importe acordado.
 - En Configuración, ajustá el precio, el stock y los minutos entre eventos. La base rechaza cambios que excedan la capacidad de reservas confirmadas.
+- En Configuración, Bloquear reservas superpuestas permite activar o desactivar el bloqueo por ocupación simultánea. Con el bloqueo desactivado se siguen validando el horario y el stock de cada reserva.
 - En Configuración > Localidades, agregá destinos, actualizá el costo de traslado o quitá destinos del catálogo. Volver a agregar una localidad quitada la reactiva. Al elegir una localidad en una reserva, se propone su tarifa vigente. La tarifa de una reserva existente se conserva al abrirla.
 - Guardá la reserva antes de registrar un cobro. Al volver a abrirla, Ver y registrar cobros muestra el historial, el importe recibido y el saldo.
 - Para corregir un cobro guardado, tocá Editar junto al cobro, cambiá la fecha o el importe y guardá. El saldo se recalcula automáticamente.

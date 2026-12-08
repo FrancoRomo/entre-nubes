@@ -55,6 +55,9 @@ body {
 #loginPanel { width: calc(100% - 30px); }
 .config-layout > *, .stats-layout > * { min-width: 0; }
 .config-sidebar { display: grid; align-content: start; gap: 16px; }
+.overlap-setting { padding-top: 10px; margin-top: 12px; border-top: 1px solid var(--line); }
+.overlap-setting label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; }
+.overlap-setting input { width: 18px; height: 18px; accent-color: var(--pink-deep); }
 .service-catalog-heading { flex-wrap: wrap; }
 .service-card {
   width: 100%;
