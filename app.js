@@ -811,16 +811,21 @@ function renderMonthlyChart(confirmed) {
  $("chartBalance").textContent = money(pendingTotal / 100);
  $("monthlyChart").innerHTML = [...months.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, {received, pending}]) => {
    const label = new Date(key + "-01T12:00:00").toLocaleDateString("es-AR", {month: "short", year: "2-digit"});
+   const total = received + pending;
    return `<li class="chart-month" data-month="${key}">
-     <div class="chart-column" aria-hidden="true">
-       <div class="chart-pending" style="height:${pending / max * 100}%"></div>
-       <div class="chart-received" style="height:${received / max * 100}%"></div>
-     </div>
      <strong class="chart-month-label">${esc(label)}</strong>
-     <dl class="chart-amounts">
-       <div><dt>Cobrado</dt><dd class="chart-received-value">${money(received / 100)}</dd></div>
-       <div><dt>Pendiente</dt><dd class="chart-pending-value">${money(pending / 100)}</dd></div>
-     </dl>
+     <div class="chart-column">
+       <div class="chart-stack" style="height:${total / max * 100}%">
+         <dl class="chart-amounts"${total === 0 ? " data-empty" : ""}>
+           <div${received === 0 ? " data-zero" : ""}><dt>Cobrado</dt><dd class="chart-received-value">${money(received / 100)}</dd></div>
+           <div${pending === 0 ? " data-zero" : ""}><dt>Pendiente</dt><dd class="chart-pending-value">${money(pending / 100)}</dd></div>
+         </dl>
+         <div class="chart-segments" aria-hidden="true">
+           <div class="chart-pending" style="flex-grow:${pending}"></div>
+           <div class="chart-received" style="flex-grow:${received}"></div>
+         </div>
+       </div>
+     </div>
    </li>`;
  }).join("");
 }

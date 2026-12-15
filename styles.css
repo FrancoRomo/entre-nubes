@@ -55,24 +55,36 @@ body {
 #loginPanel { width: calc(100% - 30px); }
 .config-layout > *, .stats-layout > * { min-width: 0; }
 .chart-balance { margin: 0 0 10px; color: var(--muted); font-size: 13px; }
-.chart-balance strong { margin-inline-start: 4px; color: #28674f; }
+.chart-balance strong { margin-inline-start: 4px; color: #794665; }
 .chart-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; margin: 0 0 12px; list-style: none; font-size: 11px; }
 .chart-legend li { display: flex; align-items: center; gap: 5px; }
 .chart-swatch { width: 10px; height: 10px; border-radius: 3px; }
 .chart-received { background: #a36b91; }
-.chart-pending { background: #4f9275; }
+.chart-pending { background: #e7cddd; }
 .chart-scroll { overflow-x: auto; }
 .chart-scroll:focus-visible { outline: 2px solid #477765; outline-offset: 2px; }
-.bar-chart { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(78px, 1fr); gap: 4px; margin: 0; padding: 0 0 8px; list-style: none; }
-.chart-month { min-width: 0; text-align: center; font-size: 11px; }
-.chart-column { height: 138px; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; border-bottom: 1px solid var(--line); }
-.chart-column > div { width: 60%; max-width: 46px; flex: none; }
-.chart-month-label { display: block; margin: 5px 0; color: var(--ink); }
-.chart-amounts { position: relative; display: grid; gap: 3px; margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.chart-amounts dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bar-chart { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(66px, 1fr); gap: 8px; margin: 0; padding: 34px 8px 6px; list-style: none; }
+.chart-month { display: flex; flex-direction: column; min-width: 0; text-align: center; font-size: 10px; }
+.chart-column { height: 138px; display: flex; flex-direction: column; justify-content: flex-end; }
+.chart-stack { position: relative; }
+.chart-segments {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 42px;
+  height: 100%;
+  margin-inline: auto;
+  border-radius: 7px 7px 2px 2px;
+  overflow: hidden;
+}
+.chart-segments > div { flex-basis: 0; }
+.chart-month-label { order: 1; margin-top: 7px; color: var(--muted); font-weight: 500; }
+.chart-amounts { position: absolute; inset-inline: 0; bottom: 100%; display: grid; gap: 2px; margin: 0 0 4px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chart-amounts dt, .chart-amounts [data-zero] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.chart-amounts[data-empty]::before { content: "—"; color: var(--muted); }
 .chart-amounts dd { margin: 0; font-weight: 700; }
 .chart-received-value { color: #794665; }
-.chart-pending-value { color: #28674f; }
+.chart-pending-value { color: #805a74; }
 .config-sidebar { display: grid; align-content: start; gap: 16px; }
 .overlap-setting { padding-top: 10px; margin-top: 12px; border-top: 1px solid var(--line); }
 .overlap-setting label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; }
