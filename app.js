@@ -20,6 +20,9 @@ const money = value => currency.format(Number(value) || 0);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const dateLabel=s=>s?new Date(s+"T12:00:00").toLocaleDateString("es-AR",{day:"2-digit",month:"2-digit",year:"numeric"}):"";
+const dayTitle = date => new Date(date + "T12:00:00").toLocaleDateString("es-AR", {
+ weekday: "long", day: "numeric", month: "long", year: "numeric",
+});
 const businessDate = new Intl.DateTimeFormat("es-AR", {
  timeZone: "America/Argentina/Cordoba", year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -42,9 +45,26 @@ $("prevMonth").onclick=()=>{calendarDate.setMonth(calendarDate.getMonth()-1);ren
 $("nextMonth").onclick=()=>{calendarDate.setMonth(calendarDate.getMonth()+1);renderAgenda()};
 $("todayMonth").onclick=()=>{calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);renderAgenda()};
 $("closeDialog").onclick=$("cancelDialog").onclick=()=> $("bookingDialog").close();
+const dayDialog = $("calendarDayDialog");
+dayDialog.addEventListener("close", () => {
+ if (authorized && !dayDialog.open) $("calendarGrid").querySelector(`[data-date="${dayDialog.dataset.date}"]`)?.focus();
+});
+$("calendarGrid").onclick = event => {
+ const day = event.target.closest("[data-date]");
+ if (!day) return;
+ dayDialog.dataset.date = day.dataset.date;
+ renderCalendarDay();
+ dayDialog.showModal();
+ dayDialog.scrollTop = 0;
+};
+$("calendarDayEvents").onclick = event => {
+ const edit = event.target.closest("[data-day-edit]");
+ if (edit) openBooking(edit.dataset.dayEdit);
+};
 function renderAgenda() {
  renderCalendar();
  renderTable();
+ if (dayDialog.open) renderCalendarDay();
 }
 function render(){save();renderAgenda();renderServices();renderLocalities();renderStats()}
 function chronological(a,b){return a.date.localeCompare(b.date)||(a.time||"99:99").localeCompare(b.time||"99:99")||a.id.localeCompare(b.id)}
@@ -59,16 +79,16 @@ function renderCalendar(){
   if(i<offset){d=prevDays-offset+i+1;monthOffset=-1}
   else if(i>=offset+days){d=i-offset-days+1;monthOffset=1}
   else d=i-offset+1;
-  const dt=new Date(y,m+monthOffset,d),key=iso(dt),events=bookings.filter(b=>b.date===key&&b.status==="Reserva").sort(chronological);
+  const dt=new Date(y,m+monthOffset,d),key=iso(dt),dayBookings=bookings.filter(b=>b.date===key);
+  const events=dayBookings.filter(b=>b.status==="Reserva").sort(chronological);
   const isToday=key===iso(new Date()),isCurrent=monthOffset===0;
-  const eventHTML=events.slice(0,3).map(b=>`<button type="button" class="calendar-event" data-calendar-edit="${esc(b.id)}" title="${esc(b.client)} · ${esc(modelName(b.items))}"><b>${modelMarkup(b)}</b><span>${esc(b.time)} · ${esc(b.client)}</span></button>`).join("");
-  cells.push(`<div class="calendar-day ${isCurrent?"":"outside"} ${events.length?"occupied":""} ${isToday?"today":""}" data-date="${key}"><span class="day-number">${d}</span><div class="day-events">${eventHTML}${events.length>3?`<small>+${events.length-3} más</small>`:""}</div></div>`);
+  const eventHTML=events.slice(0,3).map(b=>`<span class="calendar-event"><b>${modelMarkup(b)}</b><span>${esc(b.time)} · ${esc(b.client)}</span></span>`).join("");
+  const count = dayBookings.length === 1 ? "1 evento" : dayBookings.length + " eventos";
+  cells.push(`<button type="button" class="calendar-day ${isCurrent?"":"outside"} ${events.length?"occupied":""} ${isToday?"today":""}" data-date="${key}" aria-label="${esc(dayTitle(key))}, ${count}" aria-haspopup="dialog"${isToday?' aria-current="date"':""}><span class="day-number">${d}</span><span class="day-events">${eventHTML}${events.length>3?`<small>+${events.length-3} más</small>`:""}</span></button>`);
  }
  $("calendarGrid").innerHTML=cells.join("");
- document.querySelectorAll("[data-calendar-edit]").forEach(x=>x.onclick=()=>openBooking(x.dataset.calendarEdit));
 }
 function serviceName(id) { return services.find(service => service.id === id)?.name || id; }
-function modelName(ids) { return (ids || []).map(serviceName).join(" + ") || "Sin modelo"; }
 function modelMarkup(booking) {
  const personalized = new Set(booking.lines.filter(line => line.cantidad_personalizada > 0).map(line => line.servicio_id));
  return booking.items.map(id => `<span class="booking-service"><span class="booking-service-name">${esc(serviceName(id))}</span>${personalized.has(id)
@@ -84,6 +104,48 @@ function paymentStatus(booking, today) {
  if (balance <= 0) return "Pagado";
  return paid > 0 ? "Señado" : "Pendiente";
 }
+function bookingStatusMarkup(booking, today) {
+ const payment = paymentStatus(booking, today);
+ return `<div class="booking-statuses"><span class="status ${esc(booking.status)}">${esc(booking.status)}</span>${payment ? `<span class="status payment-status" data-payment-status="${payment}">${payment}</span>` : ""}</div>`;
+}
+function renderCalendarDay() {
+ const date = dayDialog.dataset.date;
+ const events = bookings.filter(booking => booking.date === date).sort(chronological);
+ const today = todayAtBusiness();
+ $("calendarDayTitle").textContent = dayTitle(date);
+ $("calendarDayEvents").innerHTML = events.length ? events.map(booking => {
+   const address = [booking.venue, booking.location].filter(Boolean).map(esc).join(" · ");
+   const duration = booking.duration || 3;
+   return `<article class="day-booking">
+     <div class="day-booking-heading">
+       <div><p class="day-booking-time">${esc(booking.time || "Sin horario")} · ${duration} ${duration === 1 ? "hora" : "horas"}</p>
+       <h3>${esc(booking.client)}</h3></div>
+       ${bookingStatusMarkup(booking, today)}
+     </div>
+     <p class="day-booking-services">${modelMarkup(booking)}</p>
+     ${address ? `<p>${address}</p>` : ""}
+     ${booking.phone ? `<p>Tel. ${esc(booking.phone)}</p>` : ""}
+     ${booking.notes ? `<p class="day-booking-notes">${esc(booking.notes)}</p>` : ""}
+     <div class="day-booking-footer">
+       <div><span>Total <strong>${money(booking.total)}</strong></span><span>Saldo <strong>${money(Math.max(0, booking.total - booking.paid))}</strong></span></div>
+       <button type="button" class="tiny-button" data-day-edit="${esc(booking.id)}" aria-label="Editar reserva de ${esc(booking.client)}">Editar</button>
+     </div>
+   </article>`;
+ }).join("") : '<p class="empty">No hay eventos para este día.</p>';
+}
+function whatsappNumber(phone) {
+ const value = String(phone ?? "").trim();
+ if (!/^\+?[\d\s().-]+$/.test(value)) return "";
+ const digits = value.replace(/\D/g, "");
+ if (value.startsWith("+") || digits.startsWith("00")) {
+   const international = digits.replace(/^00/, "");
+   return /^[1-9]\d{7,14}$/.test(international) ? international : "";
+ }
+ if (/^54(?:9\d{10}|\d{10})$/.test(digits)) return digits;
+ const national = digits.replace(/^0/, "").replace(/^(\d{2,4})15(\d+)$/, (number, area, line) =>
+   area.length + line.length === 10 ? area + line : number);
+ return /^[1-9]\d{9}$/.test(national) ? "549" + national : "";
+}
 function renderTable(){
  const filter = $("statusFilter").value;
  const today = todayAtBusiness();
@@ -95,23 +157,24 @@ function renderTable(){
    + (showAllBookings ? "" : " en este mes") + ".";
  $("bookingCount").textContent = rows.length === 1 ? "1 registro" : rows.length + " registros";
  $("bookingTableBody").innerHTML = rows.length ? rows.map(b => {
-   const payment = paymentStatus(b, today);
+   const phone = whatsappNumber(b.phone);
    return `<tr data-booking="${esc(b.id)}">
      <td class="model-cell">${modelMarkup(b)}</td><td>${dateLabel(b.date)}</td>
      <td><button type="button" class="client-edit" data-edit="${esc(b.id)}">${esc(b.client)} ✎</button><small>${esc(b.birthdayName || "")}${b.age ? " · " + b.age + " años" : ""}</small></td>
      <td>${esc(b.phone)}</td><td>${b.duration || 3}</td><td>${esc(b.time)}</td><td>${esc(b.location)}</td><td>${esc(b.venue)}</td>
      <td>${money(b.paid)}</td><td><b>${money(b.total)}</b></td><td>${money(b.discount)}</td>
      <td><b>${money(Math.max(0,b.total-b.paid))}</b></td>
-     <td><div class="booking-statuses"><span class="status ${esc(b.status)}">${esc(b.status)}</span>${payment ? `<span class="status payment-status" data-payment-status="${payment}">${payment}</span>` : ""}</div></td>
+     <td>${bookingStatusMarkup(b, today)}</td>
      <td class="notes-cell">${esc(b.notes)}</td>
      <td><div class="row-actions">
+       ${phone ? `<a class="tiny-button whatsapp-link" href="https://wa.me/${phone}" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp de ${esc(b.client)}">WhatsApp</a>` : ""}
        <button type="button" class="tiny-button" data-edit="${esc(b.id)}">Editar</button>
        ${b.status !== "Cancelada" ? `<button type="button" class="tiny-button" data-cancel="${esc(b.id)}">Cancelar</button>` : ""}
        <button type="button" class="tiny-button delete-booking" data-delete="${esc(b.id)}">Borrar</button>
      </div></td>
    </tr>`;
  }).join("") : `<tr><td colspan="15" class="empty">${emptyMessage}</td></tr>`;
- document.querySelectorAll("[data-booking]").forEach(x=>x.onclick=e=>{if(!e.target.closest("button"))openBooking(x.dataset.booking)});
+ document.querySelectorAll("[data-booking]").forEach(x=>x.onclick=e=>{if(!e.target.closest("button, a"))openBooking(x.dataset.booking)});
  document.querySelectorAll("[data-edit]").forEach(x=>x.onclick=()=>openBooking(x.dataset.edit));
  document.querySelectorAll("[data-cancel]").forEach(button => button.onclick = () => {
    if (confirm("¿Cancelar este registro?")) {
@@ -799,7 +862,7 @@ async function mutate(fn, onError = message => alert(message)) {
 }
 async function enter(session){authorized=false;if(!session)return;try{const profile=check(await db.from("usuarios").select("nombre,activo").eq("id",session.user.id).maybeSingle());if(!profile?.activo)throw Error("Cuenta no autorizada");authorized=true;await refresh();$("loginPanel").classList.add("hidden");$("appShell").classList.remove("hidden");}catch(e){authorized=false;$("loginError").textContent=e.message;await db.auth.signOut()}}
 $("loginForm").onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.target);const data=check(await db.auth.signInWithPassword({email:f.get("email"),password:f.get("password")}));e.target.reset();await enter(data.session)}catch(e){$("loginError").textContent=e.message}};
-$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);marginInput.value="";delete marginInput.dataset.dirty;serviceDialog.close();paymentDialog.close();$("bookingDialog").close();render();$("appShell").classList.add("hidden");$("loginPanel").classList.remove("hidden");await db.auth.signOut()};
+$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);marginInput.value="";delete marginInput.dataset.dirty;serviceDialog.close();paymentDialog.close();$("bookingDialog").close();dayDialog.close();render();$("appShell").classList.add("hidden");$("loginPanel").classList.remove("hidden");await db.auth.signOut()};
 function sync() {
  if (!writing) refresh().catch(() => { $("connectionStatus").textContent = "Sin sincronizar"; });
 }
