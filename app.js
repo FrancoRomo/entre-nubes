@@ -785,11 +785,49 @@ $("bookingForm").onsubmit=e=>{
    alert(message);
  });
 };
+function renderMonthlyChart(confirmed) {
+ const [year, month] = todayAtBusiness().split("-").map(Number);
+ const months = new Map();
+ const monthEntry = key => {
+   if (!months.has(key)) months.set(key, {received: 0, pending: 0});
+   return months.get(key);
+ };
+ for (let offset = 5; offset >= 0; offset--) {
+   monthEntry(iso(new Date(year, month - 1 - offset, 1)).slice(0, 7));
+ }
+ let pendingTotal = 0;
+ for (const booking of confirmed) {
+   const balance = Math.max(0, Math.round(booking.total * 100) - Math.round(booking.paid * 100));
+   if (balance > 0) {
+     monthEntry(booking.date.slice(0, 7)).pending += balance;
+     pendingTotal += balance;
+   }
+ }
+ for (const payment of payments) {
+   const entry = months.get(payment.fecha_pago?.slice(0, 7));
+   if (entry) entry.received += Math.round(Number(payment.monto) * 100);
+ }
+ const max = Math.max(1, ...[...months.values()].map(({received, pending}) => received + pending));
+ $("chartBalance").textContent = money(pendingTotal / 100);
+ $("monthlyChart").innerHTML = [...months.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([key, {received, pending}]) => {
+   const label = new Date(key + "-01T12:00:00").toLocaleDateString("es-AR", {month: "short", year: "2-digit"});
+   return `<li class="chart-month" data-month="${key}">
+     <div class="chart-column" aria-hidden="true">
+       <div class="chart-pending" style="height:${pending / max * 100}%"></div>
+       <div class="chart-received" style="height:${received / max * 100}%"></div>
+     </div>
+     <strong class="chart-month-label">${esc(label)}</strong>
+     <dl class="chart-amounts">
+       <div><dt>Cobrado</dt><dd class="chart-received-value">${money(received / 100)}</dd></div>
+       <div><dt>Pendiente</dt><dd class="chart-pending-value">${money(pending / 100)}</dd></div>
+     </dl>
+   </li>`;
+ }).join("");
+}
 function renderStats(){
  const confirmed=bookings.filter(b=>b.status==="Reserva"),received=bookings.reduce((s,b)=>s+(b.paid||0),0),value=confirmed.reduce((s,b)=>s+b.total,0),conversion=bookings.length?Math.round(confirmed.length/bookings.length*100):0;
  $("statsCards").innerHTML=[["Reservas confirmadas",confirmed.length],["Valor de reservas",money(value)],["Pagos recibidos",money(received)],["Conversión",conversion+"%"]].map(x=>`<div class="metric"><div class="metric-label">${x[0]}</div><div class="metric-value">${x[1]}</div></div>`).join("");
- const ms=[];for(let i=5;i>=0;i--){let d=new Date();d.setDate(1);d.setMonth(d.getMonth()-i);let k=iso(d).slice(0,7);ms.push({label:d.toLocaleDateString("es-AR",{month:"short"}),v:payments.filter(b=>b.fecha_pago?.startsWith(k)).reduce((a,b)=>a+Number(b.monto),0)})}
- let max=Math.max(1,...ms.map(x=>x.v));$("monthlyChart").innerHTML=ms.map(x=>`<div class="bar-item"><b>${x.v?money(x.v):"—"}</b><div class="bar" style="height:${Math.max(2,x.v/max*100)}%"></div><small>${x.label}</small></div>`).join("");
+ renderMonthlyChart(confirmed);
  let c={};bookings.forEach(b=>(b.items||[]).forEach(id=>c[id]=(c[id]||0)+1));let sorted=Object.entries(c).sort((a,b)=>b[1]-a[1]);
  $("popularServices").innerHTML=sorted.length?sorted.map(([id,n])=>`<div class="popular-row"><span>${esc(services.find(s=>s.id===id)?.name||id)}</span><span>${n}</span></div>`).join(""):`<div class="empty">Todavía no hay servicios registrados.</div>`;
 }
