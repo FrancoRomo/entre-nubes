@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=19">
+  <link rel="stylesheet" href="./styles.css?v=20">
 </head>
 <body>
   <section id="loginPanel" class="panel" style="max-width:420px;margin:8vh auto;padding:24px"><h1>☁ Entre Nubes</h1><p>Ingresá con tu cuenta autorizada.</p><form id="loginForm" class="stack"><label>Correo<input name="email" type="email" required autocomplete="username"></label><label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Ingresar</button></form><p id="loginError" role="alert"></p></section><div class="app-shell hidden" id="appShell">
@@ -111,7 +111,17 @@
         <div class="section-intro"><h2>Resumen del negocio</h2><p>Indicadores calculados a partir de las reservas y sus pagos registrados.</p></div>
         <div class="summary-grid stats-grid" id="statsCards"></div>
         <div class="stats-layout">
-          <div class="panel"><div class="panel-heading"><div><h2>Ingresos por mes</h2><p>Pagos efectivamente registrados</p></div></div><div id="monthlyChart" class="bar-chart"></div></div>
+          <section class="panel" aria-labelledby="monthlyChartTitle">
+            <div class="panel-heading"><h2 id="monthlyChartTitle">Ingresos por mes</h2></div>
+            <p class="chart-balance">Total pendiente de cobro <strong id="chartBalance"></strong></p>
+            <ul class="chart-legend" role="list">
+              <li><span class="chart-swatch chart-received" aria-hidden="true"></span>Cobrado por mes de pago</li>
+              <li><span class="chart-swatch chart-pending" aria-hidden="true"></span>Pendiente por mes del evento</li>
+            </ul>
+            <div class="chart-scroll" role="region" aria-label="Detalle de ingresos por mes" tabindex="0">
+              <ul id="monthlyChart" class="bar-chart" role="list"></ul>
+            </div>
+          </section>
           <div class="panel"><div class="panel-heading"><div><h2>Servicios solicitados</h2><p>Según los alquileres cargados</p></div></div><div id="popularServices" class="popular-list"></div></div>
         </div>
       </section>
@@ -225,6 +235,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=19"></script>
+  <script src="./app.js?v=20"></script>
 </body>
 </html>
