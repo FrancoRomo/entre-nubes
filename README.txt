@@ -1,4 +1,4 @@
-Entre Nubes v0.21
+Entre Nubes v0.22
 
 App publicada: https://francoromo.github.io/entre-nubes/
 El ingreso requiere una cuenta de Supabase Auth con perfil activo en usuarios.
@@ -19,7 +19,7 @@ Reservas y cobros
 - En Configuración, ajustá el precio, el stock y los minutos entre eventos. La base rechaza cambios que excedan la capacidad de reservas confirmadas.
 - En Configuración, Bloquear reservas superpuestas permite activar o desactivar el bloqueo por ocupación simultánea. Con el bloqueo desactivado se siguen validando el horario y el stock de cada reserva.
 - En Configuración > Localidades, agregá destinos, actualizá el costo de traslado o quitá destinos del catálogo. Volver a agregar una localidad quitada la reactiva. Al elegir una localidad en una reserva, se propone su tarifa vigente. La tarifa de una reserva existente se conserva al abrirla.
-- Guardá la reserva antes de registrar un cobro. Al volver a abrirla, Ver y registrar cobros muestra el historial, el importe recibido y el saldo.
+- En una reserva nueva, abrí Agregar seña inicial para registrar el monto, la fecha y el medio de pago. Al guardar con seña, la reserva queda confirmada. En reservas existentes, Ver y registrar cobros muestra el historial, el importe recibido y el saldo.
 - Para corregir un cobro guardado, tocá Editar junto al cobro, cambiá la fecha o el importe y guardá. El saldo se recalcula automáticamente.
 - Para eliminar un cobro duplicado, tocá Borrar junto a ese cobro y confirmá. Se actualizan el total cobrado y el saldo de la reserva.
 - Registrar un cobro confirma una consulta como reserva. Si falta el horario o se agotó la disponibilidad, la consulta permanece abierta y el cobro no se registra.
