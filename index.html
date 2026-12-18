@@ -9,13 +9,31 @@
   <link rel="manifest" href="./manifest.webmanifest?v=24">
   <link rel="icon" href="./icon-192.png?v=24" sizes="192x192" type="image/png">
   <link rel="apple-touch-icon" href="./icon-180.png?v=24">
-  <link rel="stylesheet" href="./styles.css?v=24">
+  <link rel="stylesheet" href="./styles.css?v=25">
 </head>
 <body>
-  <section id="loginPanel" class="panel" style="max-width:420px;margin:8vh auto;padding:24px"><h1>☁ Entre Nubes</h1><p>Ingresá con tu cuenta autorizada.</p><form id="loginForm" class="stack"><label>Correo<input name="email" type="email" required autocomplete="username"></label><label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Ingresar</button></form><p id="loginError" role="alert"></p></section><div class="app-shell hidden" id="appShell">
+  <main id="loadingPanel" class="loading-panel" aria-label="Entre Nubes">
+    <img class="loading-logo" src="./icon-512.png?v=24" alt="Entre Nubes" width="512" height="512">
+    <div class="loading-status" role="status">
+      <span class="loading-spinner" aria-hidden="true"></span>
+      <span>Verificando sesión…</span>
+    </div>
+  </main>
+  <section id="loginPanel" class="panel login-panel hidden" aria-labelledby="loginTitle">
+    <img class="login-logo" src="./icon-512.png?v=24" alt="Entre Nubes" width="512" height="512">
+    <h1 id="loginTitle">Iniciar sesión</h1>
+    <form id="loginForm" class="stack">
+      <label>Correo<input name="email" type="email" required autocomplete="username"></label>
+      <label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label>
+      <button id="loginSubmit" type="submit" class="primary-button">Ingresar</button>
+    </form>
+    <p id="loginError" class="form-feedback" role="alert"></p>
+    <button id="retrySession" type="button" class="secondary-button hidden">Reintentar conexión</button>
+  </section>
+  <div class="app-shell hidden" id="appShell">
     <header class="topbar">
       <div class="brand">
-        <div class="brand-mark">☁</div>
+        <img class="brand-logo" src="./icon-192.png?v=24" alt="" width="64" height="64">
         <div><div class="brand-name">Entre Nubes</div><div class="brand-subtitle">Gestión de alquileres</div></div>
       </div>
       <div class="connection" id="connectionStatus"><span class="dot"></span><span>Modo de prueba</span></div>
@@ -244,6 +262,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=24"></script>
+  <script src="./app.js?v=25"></script>
 </body>
 </html>
