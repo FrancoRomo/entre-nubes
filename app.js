@@ -44,7 +44,12 @@ $("newBookingBtn").onclick=()=>openBooking();
 $("prevMonth").onclick=()=>{calendarDate.setMonth(calendarDate.getMonth()-1);renderAgenda()};
 $("nextMonth").onclick=()=>{calendarDate.setMonth(calendarDate.getMonth()+1);renderAgenda()};
 $("todayMonth").onclick=()=>{calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);renderAgenda()};
-$("closeDialog").onclick=$("cancelDialog").onclick=()=> $("bookingDialog").close();
+$("closeDialog").onclick=$("cancelDialog").onclick=()=> {
+ if (!savingBooking) $("bookingDialog").close();
+};
+$("bookingDialog").addEventListener("cancel", event => {
+ if (savingBooking) event.preventDefault();
+});
 const dayDialog = $("calendarDayDialog");
 dayDialog.addEventListener("close", () => {
  if (authorized && !dayDialog.open) $("calendarGrid").querySelector(`[data-date="${dayDialog.dataset.date}"]`)?.focus();
@@ -501,11 +506,32 @@ $("serviceChoices").addEventListener("input", event => {
 });
 function chosen(){return [...document.querySelectorAll('[name="items"]:checked')].map(i=>i.value)}
 function calc(items,hours,discount){let t=0;items.forEach(id=>{let s=services.find(x=>x.id===id);if(s)t+=s.price+Math.max(0,hours-s.hours)*s.extra});return Math.max(0,t-(+discount||0))}
+const initialPaymentDetails = $("initialPaymentDetails");
+let initialPaymentId;
+let statusBeforeInitialPayment;
+let savingBooking = false;
+
+function syncInitialPayment(fields) {
+ const hasDeposit = !editingId && Number(fields.initialAmount.value) > 0;
+ fields.initialPaymentDate.required = hasDeposit;
+ if (hasDeposit && !fields.status.disabled) {
+   statusBeforeInitialPayment = fields.status.value;
+   fields.status.value = "Reserva";
+ }
+ if (!hasDeposit && fields.status.disabled) fields.status.value = statusBeforeInitialPayment;
+ fields.status.disabled = hasDeposit;
+}
 function openBooking(id){
  if($("bookingDialog").open)return;
  editingId=id||null;const b=bookings.find(x=>x.id===id),f=$("bookingForm");f.reset();$("bookingModalTitle").textContent=b?"Editar registro":"Nueva reserva";
  for(const k of ["id","client","phone","birthdayName","age","date","time","duration","status","location","venue","discount","transport","paid","notes"])f.elements[k].value=b?.[k]??({time:"16:00",duration:3,status:"Consulta",discount:0,transport:0,paid:0}[k]??"");
  loadBookingLocalities(b?.location);
+ initialPaymentId = undefined;
+ initialPaymentDetails.open = false;
+ initialPaymentDetails.classList.toggle("hidden", Boolean(editingId));
+ f.elements.status.disabled = false;
+ f.elements.initialPaymentDate.value = todayAtBusiness();
+ syncInitialPayment(f.elements);
  $("bookingDetails").open = false;
  $("openPayments").classList.toggle("hidden", !b);
  activeQuote = undefined;
@@ -514,6 +540,7 @@ function openBooking(id){
 }
 $("bookingForm").addEventListener("invalid", event => {
  if ($("bookingDetails").contains(event.target)) $("bookingDetails").open = true;
+ if (initialPaymentDetails.contains(event.target)) initialPaymentDetails.open = true;
 }, true);
 
 const paymentDialog = $("paymentDialog");
@@ -686,11 +713,12 @@ function bookingLines(items, hours) {
 
 function renderQuote(fields, quote) {
  const total = Math.max(0, Number(quote.subtotal) + Number(fields.transport.value) - Number(fields.discount.value));
- const paid = Number(fields.paid.value);
+ const paid = editingId ? Number(fields.paid.value) : Number(fields.initialAmount.value);
  const savings = Number(quote.descuento_combo);
  $("quoteTotal").textContent = money(total);
  $("quoteBalance").textContent = money(Math.max(0, total - paid));
  $("quotePaid").textContent = money(paid);
+ $("quotePaidLabel").textContent = editingId ? "Cobrado" : "Seña inicial";
  $("quotePaidRow").classList.toggle("hidden", paid <= 0);
  $("quoteCombo").textContent = "−" + money(savings);
  $("quoteComboRow").classList.toggle("hidden", savings <= 0);
@@ -710,7 +738,7 @@ function updateQuote() {
  priceStatus.textContent = "";
  $("retryQuote").classList.add("hidden");
  availability.textContent = "Seleccioná fecha, horario y servicios.";
- saveButton.disabled = false;
+ saveButton.disabled = savingBooking;
  if (!items.length || !fields.duration.validity.valid || items.some(id => !quantityInput(id).validity.valid || customQuantityInput(id)?.validity.valid === false)) {
    renderQuote(fields, {subtotal: 0, descuento_combo: 0});
    if (items.length) availability.textContent = "Revisá las horas y las cantidades.";
@@ -732,7 +760,7 @@ function updateQuote() {
    if (seq !== quoteSeq) return;
    displayedQuote = quote;
    renderQuote(fields, quote);
-   saveButton.disabled = false;
+   saveButton.disabled = savingBooking;
  }).catch(() => {
    if (seq !== quoteSeq) return;
    activeQuote = undefined;
@@ -771,7 +799,12 @@ function updateQuote() {
 $("retryQuote").onclick = updateQuote;
 function timeOverlap(t1,d1,t2,d2){const min=t=>{let [h,m]=t.split(":").map(Number);return h*60+m};let a=min(t1),b=min(t2);return a<b+d2*60&&b<a+d1*60}
 ["duration","discount","transport","paid","date","time"].forEach(n=>$("bookingForm").elements[n].addEventListener("input",updateQuote));
-$("bookingForm").onsubmit=e=>{
+$("bookingForm").elements.initialAmount.addEventListener("input", event => {
+ syncInitialPayment(event.target.form.elements);
+ if (displayedQuote) renderQuote(event.target.form.elements, displayedQuote);
+});
+$("bookingForm").onsubmit=async e=>{
+ if (savingBooking) { e.preventDefault(); return; }
  e.preventDefault();const f=e.target.elements,items=chosen();if(!items.length)return alert("Seleccioná servicios");
  if (!displayedQuote) return alert("Esperá a que se calcule el precio.");
  const data={cliente:f.client.value,telefono:f.phone.value,cumpleanero:f.birthdayName.value,edad:f.age.value,fecha:f.date.value,hora_inicio:f.time.value,duracion:+f.duration.value,estado:f.status.value,localidad:f.location.value,direccion:f.venue.value,descuento:+f.discount.value,traslado:+f.transport.value,observaciones:f.notes.value};
@@ -779,11 +812,36 @@ $("bookingForm").onsubmit=e=>{
  data.subtotal_cotizado = displayedQuote.subtotal;
  const lines = bookingLines(items, data.duracion);
  const id = editingId;
- mutate(async()=>{check(await db.rpc("guardar_reserva",{p_datos:data,p_servicios:lines,p_id:id}));$("bookingDialog").close();calendarDate=new Date(data.fecha+"T12:00:00");calendarDate.setDate(1);renderAgenda()}, message => {
-   activeQuote = undefined;
-   updateQuote();
-   alert(message);
- });
+ const amount = id ? 0 : Number(f.initialAmount.value);
+ const depositDate = f.initialPaymentDate.value;
+ const depositMethod = f.initialMethod.value;
+ savingBooking = true;
+ $("saveBooking").disabled = true;
+ try {
+   await mutate(async () => {
+     const params = {p_datos: data, p_servicios: lines};
+     if (amount > 0) {
+       initialPaymentId ??= crypto.randomUUID();
+       check(await db.rpc("guardar_reserva_con_sena", {
+         ...params, p_pago_id: initialPaymentId, p_monto: amount,
+         p_fecha_pago: depositDate, p_metodo: depositMethod,
+       }));
+     } else {
+       check(await db.rpc("guardar_reserva", {...params, p_id: id}));
+     }
+     $("bookingDialog").close();
+     calendarDate = new Date(data.fecha + "T12:00:00");
+     calendarDate.setDate(1);
+     renderAgenda();
+   }, message => {
+     activeQuote = undefined;
+     updateQuote();
+     alert(message);
+   });
+ } finally {
+   savingBooking = false;
+   $("saveBooking").disabled = !displayedQuote;
+ }
 };
 function renderMonthlyChart(confirmed) {
  const [year, month] = todayAtBusiness().split("-").map(Number);

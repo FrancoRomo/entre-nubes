@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=21">
+  <link rel="stylesheet" href="./styles.css?v=22">
 </head>
 <body>
   <section id="loginPanel" class="panel" style="max-width:420px;margin:8vh auto;padding:24px"><h1>☁ Entre Nubes</h1><p>Ingresá con tu cuenta autorizada.</p><form id="loginForm" class="stack"><label>Correo<input name="email" type="email" required autocomplete="username"></label><label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Ingresar</button></form><p id="loginError" role="alert"></p></section><div class="app-shell hidden" id="appShell">
@@ -181,6 +181,15 @@
           <label>Traslado (ARS)<input name="transport" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label>
           <label id="otherLocality" class="full hidden">Nombre de la localidad<input name="location"></label>
           <fieldset class="full"><legend>Servicios</legend><div id="serviceChoices" class="service-choices"></div></fieldset>
+          <details id="initialPaymentDetails" class="full booking-details hidden">
+            <summary>Agregar seña inicial</summary>
+            <div class="form-grid booking-fields">
+              <label>Importe de la seña (ARS)<input name="initialAmount" type="number" inputmode="decimal" min="0.01" max="9999999999.99" step="0.01"></label>
+              <label>Fecha del cobro<input name="initialPaymentDate" type="date"></label>
+              <label>Medio de pago<select name="initialMethod"><option>Transferencia</option><option>Efectivo</option><option>Otro</option></select></label>
+              <p class="full form-feedback">Al guardar la seña, se confirma la reserva.</p>
+            </div>
+          </details>
           <details id="bookingDetails" class="full booking-details">
             <summary>Datos adicionales</summary>
             <div class="form-grid booking-fields">
@@ -195,7 +204,7 @@
         <div class="quote-box">
           <div><span>Total</span><strong id="quoteTotal">$0</strong></div>
           <div><span>Saldo</span><strong id="quoteBalance">$0</strong></div>
-          <div id="quotePaidRow" class="hidden"><span>Cobrado</span><strong id="quotePaid">$0</strong></div>
+          <div id="quotePaidRow" class="hidden"><span id="quotePaidLabel">Cobrado</span><strong id="quotePaid">$0</strong></div>
           <div id="quoteComboRow" class="hidden"><span>Ahorro por combo</span><strong id="quoteCombo">$0</strong></div>
           <div id="quoteCustomizationRow" class="hidden"><span>Personalización</span><strong id="quoteCustomization">$0</strong></div>
           <p id="quoteStatus" class="form-feedback" role="status"></p>
@@ -235,6 +244,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=21"></script>
+  <script src="./app.js?v=22"></script>
 </body>
 </html>
