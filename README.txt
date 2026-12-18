@@ -1,4 +1,4 @@
-Entre Nubes v0.25
+Entre Nubes v0.26
 
 App publicada: https://francoromo.github.io/entre-nubes/
 El ingreso requiere una cuenta de Supabase Auth con perfil activo en usuarios. Al abrir la app se comprueba la sesión guardada y se entra directamente si sigue vigente.
