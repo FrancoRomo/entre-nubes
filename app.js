@@ -524,7 +524,7 @@ function syncInitialPayment(fields) {
 function openBooking(id){
  if($("bookingDialog").open)return;
  editingId=id||null;const b=bookings.find(x=>x.id===id),f=$("bookingForm");f.reset();$("bookingModalTitle").textContent=b?"Editar registro":"Nueva reserva";
- for(const k of ["id","client","phone","birthdayName","age","date","time","duration","status","location","venue","discount","transport","paid","notes"])f.elements[k].value=b?.[k]??({time:"16:00",duration:3,status:"Consulta",discount:0,transport:0,paid:0}[k]??"");
+ for(const k of ["id","client","phone","birthdayName","age","date","time","duration","status","location","venue","discount","transport","paid","notes"])f.elements[k].value=b?.[k]??({time:"16:00",duration:3,status:"Reserva",discount:0,transport:0,paid:0}[k]??"");
  loadBookingLocalities(b?.location);
  initialPaymentId = undefined;
  initialPaymentDetails.open = false;
