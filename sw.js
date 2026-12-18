@@ -1,15 +1,14 @@
-const CACHE = "entre-nubes-v23";
+const CACHE = "entre-nubes-v24";
 const scope = self.registration.scope;
 const shell = new URL("index.html", scope).href;
 const assets = [
   "index.html",
-  "styles.css?v=23",
-  "app.js?v=23",
-  "manifest.webmanifest",
-  "icon.svg",
-  "icon-180.png",
-  "icon-192.png",
-  "icon-512.png",
+  "styles.css?v=24",
+  "app.js?v=24",
+  "manifest.webmanifest?v=24",
+  "icon-180.png?v=24",
+  "icon-192.png?v=24",
+  "icon-512.png?v=24",
 ].map(path => new URL(path, scope).href);
 
 self.addEventListener("install", event => {
