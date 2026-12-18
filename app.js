@@ -961,17 +961,79 @@ async function mutate(fn, onError = message => alert(message)) {
    writing = false;
  }
 }
-async function enter(session){authorized=false;if(!session)return;try{const profile=check(await db.from("usuarios").select("nombre,activo").eq("id",session.user.id).maybeSingle());if(!profile?.activo)throw Error("Cuenta no autorizada");authorized=true;await refresh();$("loginPanel").classList.add("hidden");$("appShell").classList.remove("hidden");}catch(e){authorized=false;$("loginError").textContent=e.message;await db.auth.signOut()}}
-$("loginForm").onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.target);const data=check(await db.auth.signInWithPassword({email:f.get("email"),password:f.get("password")}));e.target.reset();await enter(data.session)}catch(e){$("loginError").textContent=e.message}};
-$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);marginInput.value="";delete marginInput.dataset.dirty;serviceDialog.close();paymentDialog.close();$("bookingDialog").close();dayDialog.close();render();$("appShell").classList.add("hidden");$("loginPanel").classList.remove("hidden");await db.auth.signOut()};
+function showAccessScreen(screen) {
+ for (const id of ["loadingPanel", "loginPanel", "appShell"]) {
+   $(id).classList.toggle("hidden", id !== screen);
+ }
+}
+
+async function enter(session) {
+ authorized = false;
+ if (!session) return false;
+ const profile = check(await db.from("usuarios").select("nombre,activo").eq("id", session.user.id).maybeSingle());
+ if (!profile?.activo) {
+   await db.auth.signOut().catch(() => {});
+   throw new Error("Cuenta no autorizada");
+ }
+ authorized = true;
+ try {
+   await refresh();
+   return true;
+ } catch (error) {
+   authorized = false;
+   throw error;
+ }
+}
+
+async function restoreSession() {
+ showAccessScreen("loadingPanel");
+ $("loginError").textContent = "";
+ $("retrySession").classList.add("hidden");
+ let entered = false;
+ try {
+   if (!db) throw new Error("Necesitás conexión para iniciar sesión y guardar reservas.");
+   const {session} = check(await db.auth.getSession());
+   entered = await enter(session);
+ } catch (error) {
+   $("loginError").textContent = error.message || "No se pudo verificar la sesión.";
+   if (db) $("retrySession").classList.remove("hidden");
+ } finally {
+   showAccessScreen(entered ? "appShell" : "loginPanel");
+ }
+}
+
+$("retrySession").onclick = restoreSession;
+$("loginForm").onsubmit = async event => {
+ event.preventDefault();
+ if (!db || $("loginSubmit").disabled) return;
+ $("loginSubmit").disabled = true;
+ $("loginError").textContent = "";
+ $("retrySession").classList.add("hidden");
+ let session;
+ try {
+   const fields = new FormData(event.target);
+   ({session} = check(await db.auth.signInWithPassword({
+     email: fields.get("email"),
+     password: fields.get("password"),
+   })));
+   event.target.reset();
+   if (await enter(session)) showAccessScreen("appShell");
+ } catch (error) {
+   $("loginError").textContent = error.message;
+   if (session) $("retrySession").classList.remove("hidden");
+ } finally {
+   $("loginSubmit").disabled = false;
+ }
+};
+$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);marginInput.value="";delete marginInput.dataset.dirty;serviceDialog.close();paymentDialog.close();$("bookingDialog").close();dayDialog.close();render();showAccessScreen("loginPanel");$("loginError").textContent="";$("retrySession").classList.add("hidden");await db.auth.signOut()};
 function sync() {
  if (!writing) refresh().catch(() => { $("connectionStatus").textContent = "Sin sincronizar"; });
 }
 if(db){
- db.auth.getSession().then(r=>enter(r.data.session));
  setInterval(sync,15000);
  window.addEventListener("focus",sync);
  window.addEventListener("online",sync);
  window.addEventListener("offline",()=>{ $("connectionStatus").textContent = "Sin conexión"; });
-}else $("loginError").textContent="Necesitás conexión para iniciar sesión y guardar reservas.";
+}
+restoreSession();
 if("serviceWorker"in navigator)addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
