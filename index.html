@@ -9,7 +9,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="./icon-180.png">
-  <link rel="stylesheet" href="./styles.css?v=22">
+  <link rel="stylesheet" href="./styles.css?v=23">
 </head>
 <body>
   <section id="loginPanel" class="panel" style="max-width:420px;margin:8vh auto;padding:24px"><h1>☁ Entre Nubes</h1><p>Ingresá con tu cuenta autorizada.</p><form id="loginForm" class="stack"><label>Correo<input name="email" type="email" required autocomplete="username"></label><label>Contraseña<input name="password" type="password" required autocomplete="current-password"></label><button class="primary-button">Ingresar</button></form><p id="loginError" role="alert"></p></section><div class="app-shell hidden" id="appShell">
@@ -176,7 +176,7 @@
           <label>Fecha<input name="date" type="date" required></label>
           <label>Hora<input name="time" type="time" value="16:00" required></label>
           <label>Horas<input name="duration" type="number" min="1" value="3" required></label>
-          <label>Estado<select name="status"><option>Consulta</option><option>Reserva</option><option>Cancelada</option></select></label>
+          <label>Estado<select name="status"><option selected>Reserva</option><option>Consulta</option><option>Cancelada</option></select></label>
           <label>Localidad<select name="localityId" id="bookingLocality"></select></label>
           <label>Traslado (ARS)<input name="transport" type="number" inputmode="decimal" min="0" step="0.01" value="0"></label>
           <label id="otherLocality" class="full hidden">Nombre de la localidad<input name="location"></label>
@@ -244,6 +244,6 @@
   </dialog>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="./app.js?v=22"></script>
+  <script src="./app.js?v=23"></script>
 </body>
 </html>

@@ -1,10 +1,10 @@
-const CACHE = "entre-nubes-v22";
+const CACHE = "entre-nubes-v23";
 const scope = self.registration.scope;
 const shell = new URL("index.html", scope).href;
 const assets = [
   "index.html",
-  "styles.css?v=22",
-  "app.js?v=22",
+  "styles.css?v=23",
+  "app.js?v=23",
   "manifest.webmanifest",
   "icon.svg",
   "icon-180.png",
