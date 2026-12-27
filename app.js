@@ -3,6 +3,7 @@ const supabaseConfig={url:"https://vzgj arrojogvdmcivxzx.supabase.co".replace(" 
 const db=window.supabase?.createClient(supabaseConfig.url,supabaseConfig.key);
 const hasCloud=!!db;
 let services=[],bookings=[],payments=[],localities=[],editingId=null,authorized=false;
+let blockedPeriods = [];
 const marginKey = "minutos_entre_eventos";
 const overlapKey = "bloquear_superposiciones";
 let marginMinutes = 60;
@@ -23,6 +24,19 @@ const dateLabel=s=>s?new Date(s+"T12:00:00").toLocaleDateString("es-AR",{day:"2-
 const dayTitle = date => new Date(date + "T12:00:00").toLocaleDateString("es-AR", {
  weekday: "long", day: "numeric", month: "long", year: "numeric",
 });
+function nextDate(date) {
+ const next = new Date(date + "T12:00:00");
+ next.setDate(next.getDate() + 1);
+ return iso(next);
+}
+function periodsOnDay(date) {
+ const start = date + "T00:00:00";
+ const end = nextDate(date) + "T00:00:00";
+ return blockedPeriods.filter(period => period.inicio < end && period.fin > start);
+}
+function periodDateLabel(value) {
+ return dateLabel(value.slice(0, 10)) + " " + value.slice(11, 16);
+}
 const businessDate = new Intl.DateTimeFormat("es-AR", {
  timeZone: "America/Argentina/Cordoba", year: "numeric", month: "2-digit", day: "2-digit",
 });
@@ -65,6 +79,11 @@ $("calendarGrid").onclick = event => {
 $("calendarDayEvents").onclick = event => {
  const edit = event.target.closest("[data-day-edit]");
  if (edit) openBooking(edit.dataset.dayEdit);
+ const editPeriod = event.target.closest("[data-period-edit]");
+ if (editPeriod) {
+   const period = blockedPeriods.find(item => item.id === editPeriod.dataset.periodEdit);
+   if (period) openBooking(null, period);
+ }
 };
 function renderAgenda() {
  renderCalendar();
@@ -88,8 +107,10 @@ function renderCalendar(){
   const events=dayBookings.filter(b=>b.status==="Reserva").sort(chronological);
   const isToday=key===iso(new Date()),isCurrent=monthOffset===0;
   const eventHTML=events.slice(0,3).map(b=>`<span class="calendar-event"><b>${modelMarkup(b)}</b><span>${esc(b.time)} · ${esc(b.client)}</span></span>`).join("");
+  const blocked = periodsOnDay(key).length > 0;
+  const blockLabel = blocked ? '<span class="calendar-block">Bloqueado</span>' : "";
   const count = dayBookings.length === 1 ? "1 evento" : dayBookings.length + " eventos";
-  cells.push(`<button type="button" class="calendar-day ${isCurrent?"":"outside"} ${events.length?"occupied":""} ${isToday?"today":""}" data-date="${key}" aria-label="${esc(dayTitle(key))}, ${count}" aria-haspopup="dialog"${isToday?' aria-current="date"':""}><span class="day-number">${d}</span><span class="day-events">${eventHTML}${events.length>3?`<small>+${events.length-3} más</small>`:""}</span></button>`);
+  cells.push(`<button type="button" class="calendar-day ${isCurrent?"":"outside"} ${events.length?"occupied":""} ${isToday?"today":""} ${blocked?"blocked":""}" data-date="${key}" aria-label="${esc(dayTitle(key))}, ${count}${blocked?", con período bloqueado":""}" aria-haspopup="dialog"${isToday?' aria-current="date"':""}><span class="day-number">${d}</span><span class="day-events">${blockLabel}${eventHTML}${events.length>3?`<small>+${events.length-3} más</small>`:""}</span></button>`);
  }
  $("calendarGrid").innerHTML=cells.join("");
 }
@@ -116,9 +137,17 @@ function bookingStatusMarkup(booking, today) {
 function renderCalendarDay() {
  const date = dayDialog.dataset.date;
  const events = bookings.filter(booking => booking.date === date).sort(chronological);
+ const blocks = periodsOnDay(date).map(period => `<article class="day-booking day-block">
+   <h3>Período bloqueado</h3>
+   <p>${esc(periodDateLabel(period.inicio))} a ${esc(periodDateLabel(period.fin))}</p>
+   ${period.descripcion ? `<p class="day-booking-notes">${esc(period.descripcion)}</p>` : ""}
+   <div class="day-booking-footer">
+     <button type="button" class="tiny-button" data-period-edit="${esc(period.id)}">Editar bloqueo</button>
+   </div>
+ </article>`).join("");
  const today = todayAtBusiness();
  $("calendarDayTitle").textContent = dayTitle(date);
- $("calendarDayEvents").innerHTML = events.length ? events.map(booking => {
+ const eventCards = events.map(booking => {
    const address = [booking.venue, booking.location].filter(Boolean).map(esc).join(" · ");
    const duration = booking.duration || 3;
    return `<article class="day-booking">
@@ -136,7 +165,8 @@ function renderCalendarDay() {
        <button type="button" class="tiny-button" data-day-edit="${esc(booking.id)}" aria-label="Editar reserva de ${esc(booking.client)}">Editar</button>
      </div>
    </article>`;
- }).join("") : '<p class="empty">No hay eventos para este día.</p>';
+ }).join("");
+ $("calendarDayEvents").innerHTML = (blocks + eventCards) || '<p class="empty">No hay eventos para este día.</p>';
 }
 function whatsappNumber(phone) {
  const value = String(phone ?? "").trim();
@@ -510,6 +540,33 @@ const initialPaymentDetails = $("initialPaymentDetails");
 let initialPaymentId;
 let statusBeforeInitialPayment;
 let savingBooking = false;
+let editingPeriod;
+let periodAttempt;
+
+function setPeriodMode(enabled) {
+ ++quoteSeq;
+ const fields = $("bookingForm").elements;
+ $("periodFields").disabled = !enabled;
+ $("periodFields").classList.toggle("hidden", !enabled);
+ $("reservationFields").disabled = enabled;
+ $("reservationFields").classList.toggle("hidden", enabled);
+ $("bookingModalTitle").textContent = enabled
+   ? (editingPeriod ? "Editar bloqueo" : "Bloquear período")
+   : (editingId ? "Editar registro" : "Nueva reserva");
+ $("saveBooking").textContent = enabled ? "Guardar bloqueo" : "Guardar registro";
+ $("deletePeriod").classList.toggle("hidden", !editingPeriod);
+ $("periodFeedback").textContent = "";
+ if (enabled) {
+   if (!fields.periodStartDate.value) {
+     const date = fields.date.value || todayAtBusiness();
+     fields.periodStartDate.value = date;
+     fields.periodStartTime.value = "00:00";
+     fields.periodEndDate.value = nextDate(date);
+     fields.periodEndTime.value = "00:00";
+   }
+   $("saveBooking").disabled = savingBooking;
+ } else updateQuote();
+}
 
 function syncInitialPayment(fields) {
  const hasDeposit = !editingId && Number(fields.initialAmount.value) > 0;
@@ -521,12 +578,23 @@ function syncInitialPayment(fields) {
  if (!hasDeposit && fields.status.disabled) fields.status.value = statusBeforeInitialPayment;
  fields.status.disabled = hasDeposit;
 }
-function openBooking(id){
+function openBooking(id, period = null){
  if($("bookingDialog").open)return;
  editingId=id||null;const b=bookings.find(x=>x.id===id),f=$("bookingForm");f.reset();$("bookingModalTitle").textContent=b?"Editar registro":"Nueva reserva";
  for(const k of ["id","client","phone","birthdayName","age","date","time","duration","status","location","venue","discount","transport","paid","notes"])f.elements[k].value=b?.[k]??({time:"16:00",duration:3,status:"Reserva",discount:0,transport:0,paid:0}[k]??"");
  loadBookingLocalities(b?.location);
  initialPaymentId = undefined;
+ editingPeriod = period;
+ periodAttempt = undefined;
+ $("periodModeLabel").classList.toggle("hidden", Boolean(id || period));
+ $("periodMode").checked = Boolean(period);
+ if (period) {
+   f.elements.periodStartDate.value = period.inicio.slice(0, 10);
+   f.elements.periodStartTime.value = period.inicio.slice(11, 16);
+   f.elements.periodEndDate.value = period.fin.slice(0, 10);
+   f.elements.periodEndTime.value = period.fin.slice(11, 16);
+   f.elements.periodDescription.value = period.descripcion;
+ }
  initialPaymentDetails.open = false;
  initialPaymentDetails.classList.toggle("hidden", Boolean(editingId));
  f.elements.status.disabled = false;
@@ -535,13 +603,59 @@ function openBooking(id){
  $("bookingDetails").open = false;
  $("openPayments").classList.toggle("hidden", !b);
  activeQuote = undefined;
- renderChoices(b?.lines);updateQuote();$("bookingDialog").showModal();
+ renderChoices(b?.lines);setPeriodMode(Boolean(period));$("bookingDialog").showModal();
  $("bookingDialog").querySelector(".booking-main").scrollTop = 0;
 }
 $("bookingForm").addEventListener("invalid", event => {
  if ($("bookingDetails").contains(event.target)) $("bookingDetails").open = true;
  if (initialPaymentDetails.contains(event.target)) initialPaymentDetails.open = true;
 }, true);
+$("periodMode").onchange = event => setPeriodMode(event.target.checked);
+
+async function writeBlockedPeriod(operation) {
+ if (savingBooking) return;
+ savingBooking = true;
+ $("saveBooking").disabled = true;
+ $("deletePeriod").disabled = true;
+ $("periodFeedback").textContent = "";
+ try {
+   const saved = await mutate(operation, message => { $("periodFeedback").textContent = message; });
+   if (saved) $("bookingDialog").close();
+ } finally {
+   savingBooking = false;
+   $("saveBooking").disabled = false;
+   $("deletePeriod").disabled = false;
+ }
+}
+
+async function saveBlockedPeriod(fields) {
+ const inicio = fields.periodStartDate.value + "T" + fields.periodStartTime.value;
+ const fin = fields.periodEndDate.value + "T" + fields.periodEndTime.value;
+ if (fin <= inicio) {
+   $("periodFeedback").textContent = "La fecha y hora de fin deben ser posteriores al inicio.";
+   return;
+ }
+ const values = {inicio, fin, descripcion: fields.periodDescription.value.trim()};
+ await writeBlockedPeriod(async () => {
+   const table = db.from("periodos_bloqueados");
+   if (editingPeriod) {
+     check(await table.update(values).eq("id", editingPeriod.id).select("id").single());
+   } else {
+     periodAttempt ??= crypto.randomUUID();
+     check(await table.upsert({id: periodAttempt, ...values}, {onConflict: "id", ignoreDuplicates: true}));
+   }
+   calendarDate = new Date(inicio.slice(0, 10) + "T12:00:00");
+   calendarDate.setDate(1);
+ });
+}
+
+$("deletePeriod").onclick = () => {
+ if (!editingPeriod || !confirm("¿Quitar este bloqueo y volver a habilitar ese horario?")) return;
+ const id = editingPeriod.id;
+ writeBlockedPeriod(async () => {
+   check(await db.from("periodos_bloqueados").delete().eq("id", id).select("id").single());
+ });
+};
 
 const paymentDialog = $("paymentDialog");
 const paymentForm = $("paymentForm");
@@ -727,6 +841,7 @@ function renderQuote(fields, quote) {
 }
 
 function updateQuote() {
+ if ($("periodMode").checked) return;
  const fields = $("bookingForm").elements;
  const items = chosen();
  const hours = fields.duration.valueAsNumber;
@@ -772,6 +887,13 @@ function updateQuote() {
  const date = fields.date.value;
  const time = fields.time.value;
  if (!date || !time) return;
+ const start = Date.parse(date + "T" + time + "Z");
+ const end = start + hours * 3600000;
+ if (blockedPeriods.some(period => Date.parse(period.inicio + "Z") < end
+     && Date.parse(period.fin + "Z") > start)) {
+   availability.textContent = "El horario coincide con un período bloqueado. La reserva no podrá confirmarse.";
+   return;
+ }
  availability.textContent = "Consultando disponibilidad…";
  Promise.all(lines.map(line => db.rpc("disponibilidad", {
    p_servicio_id: line.servicio_id, p_fecha: date, p_hora: time,
@@ -805,6 +927,11 @@ $("bookingForm").elements.initialAmount.addEventListener("input", event => {
 });
 $("bookingForm").onsubmit=async e=>{
  if (savingBooking) { e.preventDefault(); return; }
+ if ($("periodMode").checked) {
+   e.preventDefault();
+   await saveBlockedPeriod(e.target.elements);
+   return;
+ }
  e.preventDefault();const f=e.target.elements,items=chosen();if(!items.length)return alert("Seleccioná servicios");
  if (!displayedQuote) return alert("Esperá a que se calcule el precio.");
  const data={cliente:f.client.value,telefono:f.phone.value,cumpleanero:f.birthdayName.value,edad:f.age.value,fecha:f.date.value,hora_inicio:f.time.value,duracion:+f.duration.value,estado:f.status.value,localidad:f.location.value,direccion:f.venue.value,descuento:+f.discount.value,traslado:+f.transport.value,observaciones:f.notes.value};
@@ -901,18 +1028,20 @@ function refresh() {
  if (refreshTask) return refreshTask;
  const version = sessionVersion;
  refreshTask = (async () => {
-   const [serviceResult, bookingResult, paymentResult, configResult, localityResult] = await Promise.all([
+   const [serviceResult, bookingResult, paymentResult, configResult, localityResult, periodResult] = await Promise.all([
      db.from("servicios").select("*"),
      db.from("reservas").select("*,reserva_servicios(*)"),
      db.from("pagos").select("*"),
      db.from("configuracion").select("clave,valor").in("clave", [marginKey, overlapKey]),
      db.from("localidades").select("id,nombre,costo_traslado,activo").order("nombre"),
+     db.from("periodos_bloqueados").select("id,inicio,fin,descripcion").order("inicio"),
    ]);
    const serviceRows = check(serviceResult);
    const bookingRows = check(bookingResult);
    const paymentRows = check(paymentResult);
    const config = check(configResult);
    const localityRows = check(localityResult);
+   const periodRows = check(periodResult);
    if (!authorized || version !== sessionVersion) return;
    services = serviceRows.map(s => ({
      id: s.id, name: s.nombre, price: +s.precio_base, hours: +s.horas_incluidas,
@@ -921,6 +1050,7 @@ function refresh() {
    }));
    payments = paymentRows;
    localities = localityRows;
+   blockedPeriods = periodRows;
    const totals = new Map();
    payments.forEach(payment => totals.set(payment.reserva_id, (totals.get(payment.reserva_id) ?? 0) + Number(payment.monto)));
    bookings = bookingRows.map(r => ({
@@ -1025,7 +1155,7 @@ $("loginForm").onsubmit = async event => {
    $("loginSubmit").disabled = false;
  }
 };
-$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);marginInput.value="";delete marginInput.dataset.dirty;serviceDialog.close();paymentDialog.close();$("bookingDialog").close();dayDialog.close();render();showAccessScreen("loginPanel");$("loginError").textContent="";$("retrySession").classList.add("hidden");await db.auth.signOut()};
+$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];blockedPeriods=[];calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);marginInput.value="";delete marginInput.dataset.dirty;serviceDialog.close();paymentDialog.close();$("bookingDialog").close();dayDialog.close();render();showAccessScreen("loginPanel");$("loginError").textContent="";$("retrySession").classList.add("hidden");await db.auth.signOut()};
 function sync() {
  if (!writing) refresh().catch(() => { $("connectionStatus").textContent = "Sin sincronizar"; });
 }

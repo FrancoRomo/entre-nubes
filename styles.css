@@ -247,6 +247,16 @@ body {
   cursor: pointer;
 }
 .calendar-day .day-events { width: 100%; grid-template-columns: minmax(0, 1fr); }
+.calendar-day.blocked:not(.occupied) { background: #e1e7f1; }
+.calendar-block, .legend-blocked { background: #d5deeb; color: var(--ink); }
+.calendar-block { font-size: 9px; font-weight: 700; padding: 3px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar-legend { flex-wrap: wrap; }
+.day-block { background: #f1f5fb; }
+.booking-main .entry-fieldset { min-width: 0; padding: 0; margin: 0; border: 0; }
+.period-mode { display: flex; gap: 8px; align-items: center; min-height: 44px; margin-bottom: 6px; font-size: 13px; font-weight: 700; }
+.period-mode input { width: 18px; height: 18px; margin: 0; }
+#periodFeedback { color: #96392f; }
+#deletePeriod { margin-inline-end: auto; }
 .calendar-day:focus-visible { outline: 2px solid var(--blue-dark); outline-offset: -3px; }
 .day-dialog { width: min(680px, calc(100% - 24px)); color: var(--ink); }
 .day-dialog-heading {

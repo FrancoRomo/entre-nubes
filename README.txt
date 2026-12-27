@@ -1,4 +1,4 @@
-Entre Nubes v0.26
+Entre Nubes v0.27
 
 App publicada: https://francoromo.github.io/entre-nubes/
 El ingreso requiere una cuenta de Supabase Auth con perfil activo en usuarios. Al abrir la app se comprueba la sesión guardada y se entra directamente si sigue vigente.
@@ -9,6 +9,8 @@ Instalación desde el navegador
 - Android: abrir la app en Chrome, tocar ⋮, elegir Instalar app o Agregar a la pantalla de inicio y confirmar.
 
 Reservas y cobros
+
+- En Nueva reserva, marcá Bloquear período y elegí cuándo empieza y termina. El bloqueo impide confirmar reservas que se solapen con ese horario. Podés editarlo o quitarlo desde el día marcado en el calendario.
 
 - El listado abre en Mes visible y sigue al calendario. Elegí Todos para consultar la agenda completa y Hoy para volver al calendario del mes actual. Tocá un día para revisar sus eventos y usá Editar para modificar una reserva.
 - El botón WhatsApp en el listado abre el chat del cliente. Ingresá el teléfono con código de área o en formato internacional.
