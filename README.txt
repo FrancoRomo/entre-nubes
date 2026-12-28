@@ -1,4 +1,4 @@
-Entre Nubes v0.27
+Entre Nubes v0.28
 
 App publicada: https://francoromo.github.io/entre-nubes/
 El ingreso requiere una cuenta de Supabase Auth con perfil activo en usuarios. Al abrir la app se comprueba la sesión guardada y se entra directamente si sigue vigente.
@@ -9,6 +9,8 @@ Instalación desde el navegador
 - Android: abrir la app en Chrome, tocar ⋮, elegir Instalar app o Agregar a la pantalla de inicio y confirmar.
 
 Reservas y cobros
+
+- En Configuración → Recordatorios de alquiler, activá las notificaciones en este dispositivo y elegí 24 horas antes o una hora fija del día anterior, hora de Córdoba. En iPhone, abrí la app desde su ícono en la pantalla de inicio.
 
 - En Nueva reserva, marcá Bloquear período y elegí cuándo empieza y termina. El bloqueo impide confirmar reservas que se solapen con ese horario. Podés editarlo o quitarlo desde el día marcado en el calendario.
 

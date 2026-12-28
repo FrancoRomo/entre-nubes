@@ -109,6 +109,8 @@ body {
 .overlap-setting { padding-top: 10px; margin-top: 12px; border-top: 1px solid var(--line); }
 .overlap-setting label { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 13px; }
 .overlap-setting input { width: 18px; height: 18px; accent-color: var(--blue-dark); }
+.stack .reminder-toggle { display: flex; align-items: center; min-height: 44px; font-size: 13px; }
+.reminder-toggle input { width: 18px; height: 18px; margin: 0 3px 0 0; }
 .service-catalog-heading { flex-wrap: wrap; }
 .service-card {
   width: 100%;

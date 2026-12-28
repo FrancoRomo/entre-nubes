@@ -1,10 +1,10 @@
-const CACHE = "entre-nubes-v27";
+const CACHE = "entre-nubes-v28";
 const scope = self.registration.scope;
 const shell = new URL("index.html", scope).href;
 const assets = [
   "index.html",
-  "styles.css?v=27",
-  "app.js?v=27",
+  "styles.css?v=28",
+  "app.js?v=28",
   "manifest.webmanifest?v=26",
   "icon-180.png?v=24",
   "icon-192.png?v=24",
@@ -42,4 +42,23 @@ self.addEventListener("fetch", event => {
     const cache = await caches.open(CACHE);
     return (await cache.match(fallback)) ?? Response.error();
   }));
+});
+
+self.addEventListener("push", event => {
+  const reminder = event.data?.json();
+  if (!reminder) return;
+  event.waitUntil(self.registration.showNotification(reminder.title, {
+    body: reminder.body,
+    tag: reminder.tag,
+    icon: new URL("icon-192.png?v=24", scope).href,
+  }));
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    const app = windows.find(window => window.url.startsWith(scope));
+    return app ? app.focus() : self.clients.openWindow(scope);
+  })());
 });
