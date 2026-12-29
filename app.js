@@ -52,6 +52,7 @@ function switchSection(section){
  const m={reservas:["Reservas","Agenda mensual y detalle de alquileres."],configuracion:["Configuración","Administrá los servicios y precios."],estadisticas:["Estadísticas","Conocé cómo evoluciona Entre Nubes."]}[section];
  $("pageTitle").textContent=m[0];$("pageSubtitle").textContent=m[1];$("newBookingBtn").classList.toggle("hidden",section!=="reservas");
  if(section==="estadisticas")renderStats();
+ if(section==="configuracion")loadReminderSettings();
 }
 document.querySelectorAll(".tab").forEach(t=>t.onclick=()=>switchSection(t.dataset.section));
 $("newBookingBtn").onclick=()=>openBooking();
@@ -1022,6 +1023,120 @@ function renderStats(){
  $("popularServices").innerHTML=sorted.length?sorted.map(([id,n])=>`<div class="popular-row"><span>${esc(services.find(s=>s.id===id)?.name||id)}</span><span>${n}</span></div>`).join(""):`<div class="empty">Todavía no hay servicios registrados.</div>`;
 }
 function check(r){if(r.error)throw new Error(r.error.message);return r.data}
+const reminderForm = $("reminderForm");
+const reminderFields = reminderForm.elements;
+
+function updateReminderTime() {
+ const fixed = reminderFields.mode.value === "dia_anterior";
+ $("reminderTimeField").classList.toggle("hidden", !fixed);
+ reminderFields.time.disabled = !fixed;
+}
+reminderFields.mode.onchange = updateReminderTime;
+
+function supportsReminders() {
+ return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+}
+async function reminderRegistration() {
+ const registration = await navigator.serviceWorker.getRegistration();
+ if (!registration?.active) throw new Error("La app todavía está iniciando. Volvé a intentar.");
+ return registration;
+}
+async function loadReminderSettings() {
+ if (!authorized || $("saveReminders").disabled) return;
+ const version = sessionVersion;
+ $("saveReminders").disabled = true;
+ try {
+   reminderForm.reset();
+   updateReminderTime();
+   if (!supportsReminders()) {
+     configFeedback("reminderFeedback", "En iPhone, abrí Entre Nubes desde su ícono en la pantalla de inicio. Si ya la instalaste, verificá que tu navegador permita notificaciones.", true);
+     return;
+   }
+   const registration = await reminderRegistration();
+   const subscription = await registration.pushManager.getSubscription();
+   if (!subscription || version !== sessionVersion) return;
+   const settings = check(await db.from("dispositivos_recordatorios").select("modo,hora")
+     .eq("endpoint", subscription.endpoint).maybeSingle());
+   if (settings && version === sessionVersion) {
+     reminderFields.enabled.checked = Notification.permission === "granted";
+     reminderFields.mode.value = settings.modo;
+     reminderFields.time.value = settings.hora.slice(0, 5);
+     updateReminderTime();
+   }
+ } catch (error) {
+   configFeedback("reminderFeedback", error.message, true);
+ } finally {
+   $("saveReminders").disabled = !supportsReminders();
+ }
+}
+
+function decodePushKey(key) {
+ const base64 = key.replace(/-/g, "+").replace(/_/g, "/");
+ return Uint8Array.from(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, "=")),
+   character => character.charCodeAt(0));
+}
+
+reminderForm.onsubmit = async event => {
+ event.preventDefault();
+ if (!authorized || !supportsReminders() || $("saveReminders").disabled) return;
+ const version = sessionVersion;
+ const enabled = reminderFields.enabled.checked;
+ const mode = reminderFields.mode.value;
+ const time = reminderFields.time.value;
+ $("saveReminders").disabled = true;
+ configFeedback("reminderFeedback", "");
+ try {
+   // En iOS el pedido de permiso tiene que salir del toque en Guardar.
+   if (enabled && (await Notification.requestPermission()) !== "granted") {
+     throw new Error("Permití las notificaciones en los ajustes del dispositivo para poder activarlas.");
+   }
+   const registration = await reminderRegistration();
+   let subscription = await registration.pushManager.getSubscription();
+   if (version !== sessionVersion) return;
+   if (!enabled) {
+     if (subscription) {
+       check(await db.from("dispositivos_recordatorios").delete().eq("endpoint", subscription.endpoint));
+       await subscription.unsubscribe().catch(() => {});
+     }
+   } else {
+     const key = check(await db.from("clave_publica_recordatorios").select("clave").maybeSingle());
+     if (!key) throw new Error("El servicio de recordatorios se está preparando. Volvé a intentar.");
+     subscription ??= await registration.pushManager.subscribe({
+       userVisibleOnly: true,
+       applicationServerKey: decodePushKey(key.clave),
+     });
+     if (version !== sessionVersion) {
+       await subscription.unsubscribe();
+       return;
+     }
+     const {session} = check(await db.auth.getSession());
+     if (!session || version !== sessionVersion) return;
+     check(await db.from("dispositivos_recordatorios").upsert({
+       usuario_id: session.user.id, endpoint: subscription.endpoint, suscripcion: subscription.toJSON(),
+       modo: mode, hora: mode === "dia_anterior" ? time : "00:00",
+     }, {onConflict: "usuario_id,endpoint"}));
+   }
+   configFeedback("reminderFeedback", enabled
+     ? "Recordatorios activados en este dispositivo." : "Recordatorios desactivados en este dispositivo.");
+ } catch (error) {
+   if (version === sessionVersion) configFeedback("reminderFeedback", error.message, true);
+ } finally {
+   $("saveReminders").disabled = false;
+ }
+};
+
+async function detachReminders() {
+ if (!supportsReminders()) return;
+ try {
+   const registration = await navigator.serviceWorker.getRegistration();
+   const subscription = await registration?.pushManager.getSubscription();
+   if (!subscription) return;
+   await subscription.unsubscribe();
+   await db.from("dispositivos_recordatorios").delete().eq("endpoint", subscription.endpoint);
+ } catch {
+   // El cierre de sesión sigue disponible si el servicio de notificaciones falla.
+ }
+}
 let sessionVersion = 0;
 function refresh() {
  if (!authorized) return Promise.resolve();
@@ -1155,7 +1270,7 @@ $("loginForm").onsubmit = async event => {
    $("loginSubmit").disabled = false;
  }
 };
-$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];blockedPeriods=[];calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);marginInput.value="";delete marginInput.dataset.dirty;serviceDialog.close();paymentDialog.close();$("bookingDialog").close();dayDialog.close();render();showAccessScreen("loginPanel");$("loginError").textContent="";$("retrySession").classList.add("hidden");await db.auth.signOut()};
+$("logout").onclick=async()=>{authorized=false;sessionVersion++;services=[];bookings=[];payments=[];localities=[];blockedPeriods=[];calendarDate=new Date();calendarDate.setDate(1);setBookingScope(false);marginInput.value="";delete marginInput.dataset.dirty;serviceDialog.close();paymentDialog.close();$("bookingDialog").close();dayDialog.close();render();showAccessScreen("loginPanel");$("loginError").textContent="";$("retrySession").classList.add("hidden");$("loginSubmit").disabled=true;try{await detachReminders();await db.auth.signOut()}finally{$("loginSubmit").disabled=false}};
 function sync() {
  if (!writing) refresh().catch(() => { $("connectionStatus").textContent = "Sin sincronizar"; });
 }
